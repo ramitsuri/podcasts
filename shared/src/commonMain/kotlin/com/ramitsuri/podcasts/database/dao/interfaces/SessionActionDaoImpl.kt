@@ -5,12 +5,14 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import com.ramitsuri.podcasts.SessionActionEntity
 import com.ramitsuri.podcasts.SessionHistoryQueries
+import com.ramitsuri.podcasts.model.Action
 import com.ramitsuri.podcasts.model.EpisodeAndPodcastId
 import com.ramitsuri.podcasts.model.SessionAction
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlin.time.Instant
 
 internal class SessionActionDaoImpl(
     private val sessionHistoryQueries: SessionHistoryQueries,
@@ -78,12 +80,19 @@ internal class SessionActionDaoImpl(
         }
     }
 
-    override fun hasSessions(): Flow<Boolean> {
+    override fun hasPairedSessionsInRange(
+        startTime: Instant,
+        endTime: Instant,
+    ): Flow<Boolean> {
         return sessionHistoryQueries
-            .getCount()
+            .hasPairedSessionsInRange(
+                startAction = Action.START,
+                stopAction = Action.STOP,
+                startTime = startTime,
+                endTime = endTime,
+            )
             .asFlow()
             .mapToOne(ioDispatcher)
-            .map { it > 0 }
     }
 
     companion object {

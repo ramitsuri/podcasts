@@ -10,7 +10,7 @@ data class HomeViewState(
     val currentlyPlayingEpisodeId: String? = null,
     val currentlyPlayingEpisodeState: PlayingState = PlayingState.NOT_PLAYING,
     val currentlyPlayingEpisodeArtworkUrl: String? = null,
-    val showYearEndReview: Boolean = false,
+    val yearEndReviewYear: Int? = null,
     val isRefreshing: Boolean = false,
     val showSettingsBadge: Boolean = false,
 )

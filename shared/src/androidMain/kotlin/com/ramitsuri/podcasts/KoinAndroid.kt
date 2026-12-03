@@ -34,12 +34,12 @@ import com.ramitsuri.podcasts.viewmodel.YearEndReviewViewModel
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.android.Android
 import kotlinx.coroutines.CoroutineScope
-import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
 import okio.Path
 import okio.Path.Companion.toPath
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.dsl.module
+import kotlin.time.Clock
 
 actual val platformModule =
     module {
@@ -77,6 +77,7 @@ actual val platformModule =
                 sessionHistoryRepository = get<SessionHistoryRepository>(),
                 clock = get<Clock>(),
                 episodeFetcher = get<EpisodeFetcher>(),
+                timeZone = get<TimeZone>(),
             )
         }
 
@@ -171,8 +172,9 @@ actual val platformModule =
             )
         }
 
-        viewModel<YearEndReviewViewModel> {
+        viewModel<YearEndReviewViewModel> { parameters ->
             YearEndReviewViewModel(
+                year = parameters.get(),
                 podcastsRepository = get<PodcastsRepository>(),
                 sessionHistoryRepository = get<SessionHistoryRepository>(),
                 timeZone = get<TimeZone>(),

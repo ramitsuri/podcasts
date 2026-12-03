@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 
 class YearEndReviewViewModel internal constructor(
+    year: Int,
     podcastsRepository: PodcastsRepository,
     sessionHistoryRepository: SessionHistoryRepository,
     timeZone: TimeZone,
@@ -21,7 +22,7 @@ class YearEndReviewViewModel internal constructor(
 
     init {
         viewModelScope.launch {
-            val review = sessionHistoryRepository.getReview(YEAR, timeZone)
+            val review = sessionHistoryRepository.getReview(year, timeZone)
             if (review == null) {
                 _state.update {
                     YearEndReviewViewState.Error
@@ -39,7 +40,11 @@ class YearEndReviewViewModel internal constructor(
                     YearEndReviewViewState.Error
                 } else {
                     LogHelper.v(TAG, "Review: $review")
-                    YearEndReviewViewState.Data(review, mostListenedToPodcasts)
+                    YearEndReviewViewState.Data(
+                        review = review,
+                        mostListenedToPodcasts = mostListenedToPodcasts,
+                        year = year,
+                    )
                 }
             }
         }
@@ -63,6 +68,5 @@ class YearEndReviewViewModel internal constructor(
 
     companion object {
         private const val TAG = "YearEndReviewViewModel"
-        private const val YEAR = 2025
     }
 }

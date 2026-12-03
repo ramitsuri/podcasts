@@ -247,8 +247,8 @@ fun NavGraph(
                         onEpisodeFavoriteClicked = viewModel::onEpisodeMarkFavorite,
                         onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
                         onNextPageRequested = viewModel::onNextPageRequested,
-                        onYearEndReviewClicked = {
-                            navigator.navigate(YearEndReview)
+                        onYearEndReviewClicked = { year ->
+                            navigator.navigate(YearEndReview(year))
                         },
                         onRefresh = viewModel::onRefresh,
                         modifier =
@@ -581,7 +581,7 @@ fun NavGraph(
                     )
                 }
 
-                entry<YearEndReview> {
+                entry<YearEndReview> { args ->
                     ScreenEventListener(
                         onStart = {
                             canShowPlayer = false
@@ -592,7 +592,10 @@ fun NavGraph(
                             canShowBottomNav = true
                         },
                     )
-                    val viewmodel = koinViewModel<YearEndReviewViewModel>()
+                    val viewmodel =
+                        koinViewModel<YearEndReviewViewModel>(
+                            parameters = { parametersOf(args.year) },
+                        )
                     val state by viewmodel.state.collectAsStateWithLifecycle()
 
                     YearEndReviewScreen(
@@ -600,9 +603,6 @@ fun NavGraph(
                         onBack = { navigator.goBack() },
                         onNextPage = viewmodel::onNextPage,
                         onPreviousPage = viewmodel::onPreviousPage,
-                        modifier =
-                            Modifier
-                                .screen(),
                     )
                 }
 

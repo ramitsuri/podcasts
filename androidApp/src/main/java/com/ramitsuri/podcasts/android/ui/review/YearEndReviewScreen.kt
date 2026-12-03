@@ -1,23 +1,26 @@
 package com.ramitsuri.podcasts.android.ui.review
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.view.WindowCompat
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.utils.dateFormatted
@@ -78,6 +84,21 @@ fun YearEndReviewScreen(
             ),
         )
     }
+    val view = LocalView.current
+    val darkTheme = isSystemInDarkTheme()
+    val useLightStatusBarIcons = state is YearEndReviewViewState.Data
+    if (!view.isInEditMode) {
+        DisposableEffect(view, darkTheme, useLightStatusBarIcons) {
+            val window = view.context.findActivity()?.window
+            val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+            if (useLightStatusBarIcons) {
+                insetsController?.isAppearanceLightStatusBars = false
+            }
+            onDispose {
+                insetsController?.isAppearanceLightStatusBars = !darkTheme
+            }
+        }
+    }
     Column(
         modifier =
             modifier
@@ -89,8 +110,7 @@ fun YearEndReviewScreen(
                         end = Offset.Infinite,
                     ),
                 )
-                .displayCutoutPadding()
-                .statusBarsPadding(),
+                .safeDrawingPadding(),
     ) {
         Column(
             modifier = Modifier.weight(1f),
@@ -298,7 +318,7 @@ private fun TotalEpisodesListenedContent(
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(R.string.year_end_total_episodes_start),
+            text = stringResource(R.string.year_end_total_episodes_start, info.year),
             style = MaterialTheme.typography.bodyLarge,
             color = Color.White,
             textAlign = TextAlign.Center,
@@ -623,3 +643,10 @@ private val greens =
         Color(0xFF006600),
         Color(0xFF004400),
     )
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }

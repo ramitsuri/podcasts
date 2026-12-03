@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -24,7 +23,7 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Instant
 
 class SessionHistoryRepository internal constructor(
     private val sessionActionDao: SessionActionDao,
@@ -182,15 +181,34 @@ class SessionHistoryRepository internal constructor(
         timeZone: TimeZone,
     ): YearEndReview? {
         return withContext(defaultDispatcher) {
-            val sessions = getEpisodeSessions()
-            if (sessions.isEmpty()) {
+            val allSessions = getEpisodeSessions()
+            if (allSessions.isEmpty()) {
                 return@withContext null
             }
 
             val listeningSince =
-                sessions
+                allSessions
                     .minBy { it.startTime }
                     .startTime
+
+            val yearStart = LocalDate(year, 1, 1).atStartOfDayIn(timeZone)
+            val yearEnd = LocalDate(year + 1, 1, 1).atStartOfDayIn(timeZone)
+            val sessions =
+                allSessions.mapNotNull { session ->
+                    val clampedStart = maxOf(session.startTime, yearStart)
+                    val clampedEnd = minOf(session.endTime, yearEnd)
+                    if (clampedEnd > clampedStart) {
+                        session.copy(
+                            startTime = clampedStart,
+                            endTime = clampedEnd,
+                        )
+                    } else {
+                        null
+                    }
+                }
+            if (sessions.isEmpty()) {
+                return@withContext null
+            }
 
             val mostListenedToPodcasts =
                 sessions
@@ -232,47 +250,16 @@ class SessionHistoryRepository internal constructor(
             val days =
                 getDaysOfYear(year, timeZone)
                     .map { dayOfYear ->
-                        val startBeforeCurrentDayEndInCurrentDay =
-                            sessions
-                                .filter { session ->
-                                    session.startTime < dayOfYear.startTime &&
-                                        session.endTime > dayOfYear.startTime &&
-                                        session.endTime <= dayOfYear.endTime
-                                }
-                                .sumOf { session ->
-                                    session.endTime.minus(dayOfYear.startTime)
-                                }
-                        val startCurrentDayEndAfterCurrentDay =
-                            sessions
-                                .filter { session ->
-                                    session.startTime >= dayOfYear.startTime &&
-                                        session.startTime < dayOfYear.endTime &&
-                                        session.endTime > dayOfYear.endTime
-                                }
-                                .sumOf { session ->
-                                    dayOfYear.endTime.minus(session.startTime)
-                                }
-                        val startBeforeCurrentDayEndAfterCurrentDay =
-                            sessions
-                                .filter { session ->
-                                    session.startTime < dayOfYear.startTime && session.endTime > dayOfYear.endTime
-                                }
-                                .sumOf {
-                                    dayOfYear.endTime.minus(dayOfYear.startTime)
-                                }
-                        val startCurrentDayEndCurrentDay =
-                            sessions
-                                .filter { session ->
-                                    session.startTime >= dayOfYear.startTime && session.endTime <= dayOfYear.endTime
-                                }
-                                .sumDuration()
                         val totalDuration =
-                            listOf(
-                                startBeforeCurrentDayEndInCurrentDay,
-                                startCurrentDayEndAfterCurrentDay,
-                                startBeforeCurrentDayEndAfterCurrentDay,
-                                startCurrentDayEndCurrentDay,
-                            ).sumOf { it }
+                            sessions.sumOf { session ->
+                                val overlapStart = maxOf(session.startTime, dayOfYear.startTime)
+                                val overlapEnd = minOf(session.endTime, dayOfYear.endTime)
+                                if (overlapEnd > overlapStart) {
+                                    overlapEnd - overlapStart
+                                } else {
+                                    Duration.ZERO
+                                }
+                            }
                         dayOfYear.copy(listenDuration = totalDuration)
                     }
 
@@ -324,7 +311,14 @@ class SessionHistoryRepository internal constructor(
         }
     }
 
-    fun hasSessions() = sessionActionDao.hasSessions()
+    fun hasSessionsForYear(
+        year: Int,
+        timeZone: TimeZone,
+    ): Flow<Boolean> {
+        val startTime = LocalDate(year, 1, 1).atStartOfDayIn(timeZone)
+        val endTime = LocalDate(year + 1, 1, 1).atStartOfDayIn(timeZone)
+        return sessionActionDao.hasPairedSessionsInRange(startTime = startTime, endTime = endTime)
+    }
 
     private inline fun Iterable<Session>.sumDuration(useSpeedMultiplier: Boolean = false): Duration {
         return sumOf { session ->
@@ -349,7 +343,7 @@ class SessionHistoryRepository internal constructor(
         return buildList {
             while (date.year == year) {
                 val start = date.atStartOfDayIn(timeZone)
-                val end = date.plus(1, DateTimeUnit.DAY).atStartOfDayIn(timeZone).minus(1.nanoseconds)
+                val end = date.plus(1, DateTimeUnit.DAY).atStartOfDayIn(timeZone)
                 add(
                     Days(
                         dayOfMonth = date.dayOfMonth,

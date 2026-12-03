@@ -220,8 +220,8 @@
     <string name="podcast_details_load_even_older_episodes_load">Load</string>"
 
     <!-- Year end review -->
-    <string name="year_end_review_2025">2025\nRecap</string>
-    <string name="year_end_listening_since">Your podcast journey began on</string>
+    <string name="year_end_review">%1$d\nRecap</string>
+    <string name="year_end_listening_since">You\'ve been using the app since</string>
 
     <string name="year_end_duration_listened_start">"That add up to "</string>
     <string name="year_end_duration_listened_end">" of listening time"</string>
@@ -231,7 +231,7 @@
     <string name="year_end_duration_consumed_middle">", that's "</string>
     <string name="year_end_duration_consumed_end">" of podcasts consumed"</string>
 
-    <string name="year_end_total_episodes_start">"Since then you've tuned in to "</string>
+    <string name="year_end_total_episodes_start">"In %1$d you've tuned in to "</string>
     <string name="year_end_total_episodes_format">%1$s episodes</string>
 
     <string name="year_end_most_listened_to_podcasts">Your top podcasts of the year were</string>

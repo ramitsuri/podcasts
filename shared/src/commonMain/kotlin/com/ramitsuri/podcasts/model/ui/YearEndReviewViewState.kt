@@ -17,6 +17,7 @@ sealed interface YearEndReviewViewState {
     data class Data(
         private val review: YearEndReview,
         private val mostListenedToPodcasts: List<Podcast>,
+        private val year: Int,
         val currentPage: Int = 1,
     ) : YearEndReviewViewState {
         private val pages =
@@ -27,7 +28,10 @@ sealed interface YearEndReviewViewState {
                 )
                 // Total episodes
                 add(
-                    PageInfo.TotalEpisodesListened(review.totalEpisodesListened),
+                    PageInfo.TotalEpisodesListened(
+                        year = year,
+                        episodes = review.totalEpisodesListened,
+                    ),
                 )
                 // Listened duration
                 add(
@@ -94,7 +98,10 @@ sealed interface YearEndReviewViewState {
                 val speedRounded = round(speed * 10) / 10.0
             }
 
-            data class TotalEpisodesListened(val episodes: Int) : PageInfo
+            data class TotalEpisodesListened(
+                val year: Int,
+                val episodes: Int,
+            ) : PageInfo
 
             data class MostListenedDayOfWeek(
                 val dayOfWeek: DayOfWeek,

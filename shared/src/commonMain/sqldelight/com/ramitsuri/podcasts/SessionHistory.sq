@@ -31,9 +31,20 @@ getAll:
 SELECT * FROM SessionActionEntity
 ORDER BY time ASC;
 
-getCount:
-SELECT COUNT(*) AS count
-FROM SessionActionEntity;
+hasPairedSessionsInRange:
+SELECT EXISTS (
+    SELECT 1
+    FROM SessionActionEntity AS startEntry
+    INNER JOIN SessionActionEntity AS stopEntry
+        ON startEntry.sessionId = stopEntry.sessionId
+        AND startEntry.podcastId = stopEntry.podcastId
+        AND startEntry.episodeId = stopEntry.episodeId
+    WHERE startEntry.action = :startAction
+        AND stopEntry.action = :stopAction
+        AND stopEntry.time > startEntry.time
+        AND stopEntry.time > :startTime
+        AND startEntry.time < :endTime
+);
 
 getEpisodes:
 SELECT episodeId, podcastId FROM SessionActionEntity

@@ -100,7 +100,7 @@ fun HomeScreen(
     onEpisodeNotFavoriteClicked: (episodeId: String) -> Unit,
     modifier: Modifier = Modifier,
     onNextPageRequested: () -> Unit,
-    onYearEndReviewClicked: () -> Unit,
+    onYearEndReviewClicked: (Int) -> Unit,
     onRefresh: () -> Unit,
 ) {
     Column(
@@ -151,7 +151,7 @@ fun HomeScreen(
                     item {
                         Subscriptions(
                             podcasts = state.subscribedPodcasts,
-                            showYearEndReview = state.showYearEndReview,
+                            yearEndReviewYear = state.yearEndReviewYear,
                             onPodcastClicked = { onPodcastClicked(it.id) },
                             onPodcastLongClicked = {
                                 val hadNewEpisodes = onPodcastHasNewSeen(it.id)
@@ -204,11 +204,11 @@ fun HomeScreen(
 @Composable
 private fun Subscriptions(
     podcasts: List<Podcast>,
-    showYearEndReview: Boolean,
+    yearEndReviewYear: Int?,
     onPodcastClicked: (Podcast) -> Unit,
     onPodcastLongClicked: (Podcast) -> Unit,
     onMoreClicked: () -> Unit,
-    onReviewItemClicked: () -> Unit,
+    onReviewItemClicked: (Int) -> Unit,
 ) {
     Column(
         modifier =
@@ -239,9 +239,12 @@ private fun Subscriptions(
             item {
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            if (showYearEndReview) {
+            if (yearEndReviewYear != null) {
                 item {
-                    YearEndReviewItem(onClicked = onReviewItemClicked)
+                    YearEndReviewItem(
+                        year = yearEndReviewYear,
+                        onClicked = { onReviewItemClicked(yearEndReviewYear) },
+                    )
                 }
             }
             items(items = podcasts, key = { it.id }) {
@@ -304,7 +307,10 @@ private fun SubscribedPodcastItem(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun YearEndReviewItem(onClicked: () -> Unit) {
+private fun YearEndReviewItem(
+    year: Int,
+    onClicked: () -> Unit,
+) {
     val brush =
         Brush.sweepGradient(
             listOf(
@@ -359,7 +365,7 @@ private fun YearEndReviewItem(onClicked: () -> Unit) {
             Text(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
-                text = stringResource(R.string.year_end_review_2025),
+                text = stringResource(R.string.year_end_review, year),
                 textAlign = TextAlign.Center,
             )
         }

@@ -55,7 +55,10 @@ sealed interface Route : NavKey {
     object Settings : Route
 
     @Serializable
-    object YearEndReview : Route
+    data class YearEndReview(
+        @SerialName("year")
+        val year: Int,
+    ) : Route
 
     @Serializable
     object BackupRestore : Route
