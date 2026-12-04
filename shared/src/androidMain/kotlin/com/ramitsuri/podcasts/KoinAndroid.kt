@@ -3,6 +3,7 @@ package com.ramitsuri.podcasts
 import android.app.Application
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsRepository
@@ -71,7 +72,7 @@ actual val platformModule =
             HomeViewModel(
                 podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
                 episodeController = get<EpisodeController>(),
-                episodesRepository = get<EpisodesRepository>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 settings = get<Settings>(),
                 podcastsRepository = get<PodcastsRepository>(),
                 sessionHistoryRepository = get<SessionHistoryRepository>(),
@@ -86,15 +87,15 @@ actual val platformModule =
                 episodeController = get<EpisodeController>(),
                 episodesRepository = get<EpisodesRepository>(),
                 settings = get<Settings>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
             )
         }
 
         viewModel<EpisodeDetailsViewModel> { parameters ->
             EpisodeDetailsViewModel(
                 episodeId = parameters.get(),
-                repository = get<EpisodesRepository>(),
                 episodeController = get<EpisodeController>(),
-                settings = get<Settings>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
                 podcastId = parameters.get(),
                 remoteConfigHelper = get<RemoteConfigHelper>(),
@@ -110,7 +111,7 @@ actual val platformModule =
         viewModel<ExploreViewModel> {
             ExploreViewModel(
                 trendingPodcastsRepository = get<TrendingPodcastsRepository>(),
-                episodesRepository = get<EpisodesRepository>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 settings = get<Settings>(),
                 clock = get<Clock>(),
                 languageHelper = get<LanguageHelper>(),
@@ -125,7 +126,7 @@ actual val platformModule =
                 podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
                 episodesRepository = get<EpisodesRepository>(),
                 episodeController = get<EpisodeController>(),
-                settings = get<Settings>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 repository = get<PodcastsRepository>(),
                 longLivingScope = get<CoroutineScope>(),
             )
@@ -140,16 +141,16 @@ actual val platformModule =
         viewModel<DownloadsViewModel> {
             DownloadsViewModel(
                 episodeController = get<EpisodeController>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 episodesRepository = get<EpisodesRepository>(),
-                settings = get<Settings>(),
             )
         }
 
         viewModel<FavoritesViewModel> {
             FavoritesViewModel(
                 episodeController = get<EpisodeController>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 episodesRepository = get<EpisodesRepository>(),
-                settings = get<Settings>(),
             )
         }
 
@@ -158,7 +159,7 @@ actual val platformModule =
                 episodeController = get<EpisodeController>(),
                 episodesRepository = get<EpisodesRepository>(),
                 repository = get<SessionHistoryRepository>(),
-                settings = get<Settings>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
                 timeZone = get<TimeZone>(),
             )
         }
@@ -183,8 +184,7 @@ actual val platformModule =
 
         viewModel<LibraryViewModel> {
             LibraryViewModel(
-                episodesRepository = get<EpisodesRepository>(),
-                settings = get<Settings>(),
+                playbackStateHolder = get<PlaybackStateHolder>(),
             )
         }
 

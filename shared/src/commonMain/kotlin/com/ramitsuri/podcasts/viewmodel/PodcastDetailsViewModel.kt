@@ -1,13 +1,14 @@
 package com.ramitsuri.podcasts.viewmodel
 
 import com.ramitsuri.podcasts.model.EpisodeSortOrder
+import com.ramitsuri.podcasts.model.distinctActivePlayback
 import com.ramitsuri.podcasts.model.ui.PodcastDetailsViewState
 import com.ramitsuri.podcasts.model.ui.PodcastWithSelectableEpisodes
 import com.ramitsuri.podcasts.model.ui.SelectableEpisode
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsRepository
-import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.EpisodeController
 import com.ramitsuri.podcasts.utils.LogHelper
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +29,7 @@ class PodcastDetailsViewModel(
     private val podcastsAndEpisodesRepository: PodcastsAndEpisodesRepository,
     private val episodesRepository: EpisodesRepository,
     episodeController: EpisodeController,
-    private val settings: Settings,
+    playbackStateHolder: PlaybackStateHolder,
     private val repository: PodcastsRepository,
     private val longLivingScope: CoroutineScope,
 ) : ViewModel(), EpisodeController by episodeController {
@@ -51,11 +52,10 @@ class PodcastDetailsViewModel(
             } else {
                 combine(
                     podcastsAndEpisodesRepository.getPodcastWithEpisodesFlow(podcastId, page, searchTerm),
-                    episodesRepository.getCurrentEpisode(),
-                    settings.getPlayingStateFlow(),
+                    playbackStateHolder.state.distinctActivePlayback(),
                     selections,
                     loadingOlderEpisodes,
-                ) { podcastWithEpisodes, currentlyPlayingEpisode, playingState, selections, loadingOlderEpisodes ->
+                ) { podcastWithEpisodes, playbackState, selections, loadingOlderEpisodes ->
                     if (podcastWithEpisodes == null) {
                         LogHelper.v(TAG, "Podcast with episodes is null")
                         PodcastDetailsViewState()
@@ -75,8 +75,8 @@ class PodcastDetailsViewModel(
                         val hasMorePages = availableEpisodeCount != podcastWithEpisodes.episodes.size.toLong()
                         PodcastDetailsViewState(
                             podcastWithEpisodes = podcastWithSelectableEpisodes,
-                            currentlyPlayingEpisodeId = currentlyPlayingEpisode?.id,
-                            playingState = playingState,
+                            currentlyPlayingEpisodeId = playbackState.activeEpisode?.id,
+                            playingState = playbackState.playingState,
                             page = page,
                             availableEpisodeCount = availableEpisodeCount,
                             hasMorePages = hasMorePages,

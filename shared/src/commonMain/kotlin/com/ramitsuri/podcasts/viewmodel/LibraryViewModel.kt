@@ -1,34 +1,25 @@
 package com.ramitsuri.podcasts.viewmodel
 
-import com.ramitsuri.podcasts.model.PlayingState
+import com.ramitsuri.podcasts.model.distinctActivePlayback
 import com.ramitsuri.podcasts.model.ui.LibraryViewState
-import com.ramitsuri.podcasts.repositories.EpisodesRepository
-import com.ramitsuri.podcasts.settings.Settings
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 class LibraryViewModel internal constructor(
-    episodesRepository: EpisodesRepository,
-    settings: Settings,
+    playbackStateHolder: PlaybackStateHolder,
 ) : ViewModel() {
     val state =
-        combine(
-            episodesRepository.getCurrentEpisode(),
-            settings.getPlayingStateFlow(),
-        ) { currentlyPlayingEpisode, playingState ->
-            val currentlyPlaying =
-                if (playingState == PlayingState.PLAYING || playingState == PlayingState.LOADING) {
-                    currentlyPlayingEpisode
-                } else {
-                    null
-                }
-            LibraryViewState(
-                currentlyPlayingEpisodeArtworkUrl = currentlyPlaying?.podcastImageUrl,
+        playbackStateHolder.state
+            .distinctActivePlayback()
+            .map { playbackState ->
+                LibraryViewState(
+                    currentlyPlayingEpisodeArtworkUrl = playbackState.playingEpisode?.podcastImageUrl,
+                )
+            }.stateIn(
+                viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = LibraryViewState(),
             )
-        }.stateIn(
-            viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = LibraryViewState(),
-        )
 }

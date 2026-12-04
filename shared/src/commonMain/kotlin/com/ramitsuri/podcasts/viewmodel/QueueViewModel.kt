@@ -1,8 +1,9 @@
 package com.ramitsuri.podcasts.viewmodel
 
-import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.QueueSort
+import com.ramitsuri.podcasts.model.distinctActivePlayback
 import com.ramitsuri.podcasts.model.ui.QueueViewState
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.EpisodeController
@@ -16,6 +17,7 @@ class QueueViewModel internal constructor(
     episodeController: EpisodeController,
     settings: Settings,
     private val episodesRepository: EpisodesRepository,
+    playbackStateHolder: PlaybackStateHolder,
 ) : ViewModel(), EpisodeController by episodeController {
     private val queueRearrangementHelper =
         QueueRearrangementHelper(viewModelScope, episodesRepository)
@@ -34,23 +36,16 @@ class QueueViewModel internal constructor(
         combine(
             queueRearrangementHelper.queuePositions,
             episodesRepository.getQueueFlow(),
-            episodesRepository.getCurrentEpisode(),
-            settings.getPlayingStateFlow(),
-        ) { queuePositions, subscribedEpisodes, currentlyPlayingEpisode, playingState ->
-            val currentlyPlaying =
-                if (playingState == PlayingState.PLAYING || playingState == PlayingState.LOADING) {
-                    currentlyPlayingEpisode
-                } else {
-                    null
-                }
+            playbackStateHolder.state.distinctActivePlayback(),
+        ) { queuePositions, subscribedEpisodes, playbackState ->
             val episodes =
                 subscribedEpisodes.map {
                     it.copy(queuePosition = queuePositions[it.id] ?: it.queuePosition)
                 }.sortedBy { it.queuePosition }
             QueueViewState(
                 episodes = episodes,
-                currentlyPlayingEpisodeId = currentlyPlaying?.id,
-                currentlyPlayingEpisodeState = playingState,
+                currentlyPlayingEpisodeId = playbackState.playingEpisode?.id,
+                currentlyPlayingEpisodeState = playbackState.playingState,
             )
         }
             .stateIn(

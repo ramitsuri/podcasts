@@ -1,8 +1,8 @@
 package com.ramitsuri.podcasts.viewmodel
 
-import com.ramitsuri.podcasts.model.PlayingState
+import com.ramitsuri.podcasts.model.distinctActivePlayback
 import com.ramitsuri.podcasts.model.ui.HomeViewState
-import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.repositories.SessionHistoryRepository
@@ -24,10 +24,11 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel internal constructor(
     private val podcastsAndEpisodesRepository: PodcastsAndEpisodesRepository,
     private val episodeController: EpisodeController,
-    private val episodesRepository: EpisodesRepository,
+    playbackStateHolder: PlaybackStateHolder,
     private val settings: Settings,
     private val podcastsRepository: PodcastsRepository,
     private val sessionHistoryRepository: SessionHistoryRepository,
@@ -39,7 +40,6 @@ class HomeViewModel internal constructor(
     private var availableEpisodeCount: Long = 0
     private val isRefreshing = MutableStateFlow(false)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     val state =
         page
             .flatMapLatest { page ->
@@ -54,26 +54,20 @@ class HomeViewModel internal constructor(
                         combine(
                             podcastsAndEpisodesRepository.getSubscribedPodcastsFlow(),
                             podcastsAndEpisodesRepository.getSubscribedFlow(page),
-                            episodesRepository.getCurrentEpisode(),
-                            settings.getPlayingStateFlow(),
+                            playbackStateHolder.state.distinctActivePlayback(),
                             hasSessionsFlow,
                             isRefreshing,
                             settings.hasSeenWidgetItem(),
-                        ) { subscribedPodcasts, subscribedEpisodes, currentlyPlayingEpisode, playingState,
+                        ) { subscribedPodcasts, subscribedEpisodes, playbackState,
                             hasSessions, isRefreshing, hasSeenWidgetItem,
                             ->
                             LogHelper.d(TAG, "Total episodes being shown: ${subscribedEpisodes.size}")
-                            val currentlyPlaying =
-                                if (playingState == PlayingState.PLAYING || playingState == PlayingState.LOADING) {
-                                    currentlyPlayingEpisode
-                                } else {
-                                    null
-                                }
+                            val currentlyPlaying = playbackState.playingEpisode
                             HomeViewState(
                                 subscribedPodcasts = subscribedPodcasts.take(10),
                                 episodes = subscribedEpisodes,
                                 currentlyPlayingEpisodeId = currentlyPlaying?.id,
-                                currentlyPlayingEpisodeState = playingState,
+                                currentlyPlayingEpisodeState = playbackState.playingState,
                                 currentlyPlayingEpisodeArtworkUrl = currentlyPlaying?.podcastImageUrl,
                                 yearEndReviewYear = reviewYear?.takeIf { hasSessions },
                                 isRefreshing = isRefreshing,

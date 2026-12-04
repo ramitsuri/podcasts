@@ -7,16 +7,23 @@ import com.ramitsuri.podcasts.database.dao.interfaces.SessionActionDao
 import com.ramitsuri.podcasts.model.Action
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.ForegroundState
+import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.SessionAction
+import com.ramitsuri.podcasts.model.ui.HomeViewState
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
+import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.utils.EpisodeController
 import com.ramitsuri.podcasts.utils.ForegroundStateObserver
 import com.ramitsuri.podcasts.utils.TestClock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
@@ -34,6 +41,68 @@ import kotlin.time.Clock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
+    @Test
+    fun stateReflectsPlaybackStateHolderAndIgnoresPositionTicks() =
+        runBlocking {
+            val episodesRepository = get<EpisodesRepository>()
+            val holder = get<PlaybackStateHolder>()
+            get<PodcastsDao>().insert(
+                listOf(podcast(id = 1, subscribed = true).copy(artwork = "https://example.com/home-art.png")),
+            )
+            get<EpisodesDao>().insert(listOf(episode(id = "e1", podcastId = 1)))
+            episodesRepository.setCurrentlyPlayingEpisodeId("e1")
+            delay(SETTLE_DELAY_MS)
+
+            val viewModel = createViewModel(playbackStateHolder = holder)
+
+            val emissions = mutableListOf<HomeViewState>()
+            val initialLoaded = CompletableDeferred<Unit>()
+            val playingReceived = CompletableDeferred<Unit>()
+            val pausedReceived = CompletableDeferred<Unit>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    viewModel.state.collect { state ->
+                        emissions.add(state)
+                        if (!initialLoaded.isCompleted && state.episodes.isNotEmpty()) {
+                            initialLoaded.complete(Unit)
+                        } else if (state.currentlyPlayingEpisodeId == "e1" &&
+                            state.currentlyPlayingEpisodeState == PlayingState.PLAYING
+                        ) {
+                            playingReceived.complete(Unit)
+                        } else if (playingReceived.isCompleted &&
+                            state.currentlyPlayingEpisodeState == PlayingState.NOT_PLAYING
+                        ) {
+                            pausedReceived.complete(Unit)
+                        }
+                    }
+                }
+
+            withTimeout(WAIT_TIMEOUT_MS) { initialLoaded.await() }
+            assertNull(viewModel.state.value.currentlyPlayingEpisodeId)
+            assertNull(viewModel.state.value.currentlyPlayingEpisodeArtworkUrl)
+
+            holder.updatePlayingState(PlayingState.PLAYING)
+            withTimeout(WAIT_TIMEOUT_MS) { playingReceived.await() }
+            assertEquals(
+                "https://example.com/home-art.png",
+                viewModel.state.value.currentlyPlayingEpisodeArtworkUrl,
+            )
+            delay(SETTLE_DELAY_MS)
+
+            val emissionsBeforeTicks = emissions.size
+            holder.updatePosition(1_000L)
+            holder.updatePosition(2_000L)
+            delay(SETTLE_DELAY_MS)
+            assertEquals(emissionsBeforeTicks, emissions.size)
+
+            holder.updatePlayingState(PlayingState.NOT_PLAYING)
+            withTimeout(WAIT_TIMEOUT_MS) { pausedReceived.await() }
+            assertNull(viewModel.state.value.currentlyPlayingEpisodeId)
+            assertNull(viewModel.state.value.currentlyPlayingEpisodeArtworkUrl)
+
+            collectorJob.cancel()
+        }
+
     @Test
     fun `yearEndReviewYear is null outside active window even when sessions exist`() =
         runTest {
@@ -148,7 +217,7 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
             thirdCollector.cancel()
         }
 
-    private fun createViewModel(): HomeViewModel {
+    private fun createViewModel(playbackStateHolder: PlaybackStateHolder = get()): HomeViewModel {
         declare<ForegroundStateObserver> {
             object : ForegroundStateObserver {
                 override val state: StateFlow<ForegroundState> =
@@ -158,7 +227,7 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
         return HomeViewModel(
             podcastsAndEpisodesRepository = get(),
             episodeController = StubEpisodeController(),
-            episodesRepository = get(),
+            playbackStateHolder = playbackStateHolder,
             settings = get(),
             podcastsRepository = get(),
             sessionHistoryRepository = get(),
@@ -201,7 +270,7 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
     private suspend fun awaitCondition(condition: () -> Boolean) {
         withTimeout(CONDITION_TIMEOUT_MS) {
             while (!condition()) {
-                kotlinx.coroutines.delay(POLL_INTERVAL_MS)
+                delay(POLL_INTERVAL_MS)
             }
         }
     }
@@ -232,6 +301,8 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
     }
 
     companion object {
+        private const val WAIT_TIMEOUT_MS = 2_000L
+        private const val SETTLE_DELAY_MS = 100L
         private const val RESUBSCRIPTION_TIMEOUT_MS = 5_100L
         private const val CONDITION_TIMEOUT_MS = 5_000L
         private const val POLL_INTERVAL_MS = 10L

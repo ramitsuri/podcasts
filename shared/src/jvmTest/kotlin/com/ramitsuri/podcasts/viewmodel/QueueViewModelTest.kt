@@ -4,7 +4,10 @@ import com.ramitsuri.podcasts.BaseTest
 import com.ramitsuri.podcasts.database.dao.interfaces.EpisodesDao
 import com.ramitsuri.podcasts.database.dao.interfaces.PodcastsDao
 import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.QueueSort
+import com.ramitsuri.podcasts.model.ui.QueueViewState
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.EpisodeController
@@ -17,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class QueueViewModelTest : BaseTest() {
@@ -49,6 +53,7 @@ class QueueViewModelTest : BaseTest() {
                 episodeController = FakeEpisodeController(),
                 settings = settings,
                 episodesRepository = repository,
+                playbackStateHolder = get<PlaybackStateHolder>(),
             )
 
             withTimeout(WAIT_TIMEOUT_MS) {
@@ -117,6 +122,7 @@ class QueueViewModelTest : BaseTest() {
                     episodeController = FakeEpisodeController(),
                     settings = settings,
                     episodesRepository = repository,
+                    playbackStateHolder = get<PlaybackStateHolder>(),
                 )
 
             val initialLoaded = CompletableDeferred<Unit>()
@@ -168,6 +174,7 @@ class QueueViewModelTest : BaseTest() {
                     episodeController = FakeEpisodeController(),
                     settings = settings,
                     episodesRepository = repository,
+                    playbackStateHolder = get<PlaybackStateHolder>(),
                 )
 
             viewModel.onEpisodesSortRequested(QueueSort.SHORTEST)
@@ -181,6 +188,68 @@ class QueueViewModelTest : BaseTest() {
                 listOf("e2" to 0, "e3" to 1, "e1" to 2),
                 repository.getQueue().map { it.id to it.queuePosition },
             )
+        }
+
+    @Test
+    fun testStateReflectsPlaybackStateHolderAndIgnoresPositionTicks() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val settings = get<Settings>()
+            val holder = get<PlaybackStateHolder>()
+            settings.setIsDuplicateQueuePositionsIssueFixed(true)
+            insertEpisodes(episode(id = "e1", podcastId = 1, queuePosition = 0))
+            repository.setCurrentlyPlayingEpisodeId("e1")
+            delay(SETTLE_DELAY_MS)
+
+            val viewModel =
+                QueueViewModel(
+                    episodeController = FakeEpisodeController(),
+                    settings = settings,
+                    episodesRepository = repository,
+                    playbackStateHolder = holder,
+                )
+
+            val emissions = mutableListOf<QueueViewState>()
+            val initialLoaded = CompletableDeferred<Unit>()
+            val playingReceived = CompletableDeferred<Unit>()
+            val pausedReceived = CompletableDeferred<Unit>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    viewModel.state.collect { state ->
+                        emissions.add(state)
+                        if (!initialLoaded.isCompleted && state.episodes.isNotEmpty()) {
+                            initialLoaded.complete(Unit)
+                        } else if (state.currentlyPlayingEpisodeId == "e1" &&
+                            state.currentlyPlayingEpisodeState == PlayingState.PLAYING
+                        ) {
+                            playingReceived.complete(Unit)
+                        } else if (playingReceived.isCompleted &&
+                            state.currentlyPlayingEpisodeState == PlayingState.NOT_PLAYING
+                        ) {
+                            pausedReceived.complete(Unit)
+                        }
+                    }
+                }
+
+            withTimeout(WAIT_TIMEOUT_MS) { initialLoaded.await() }
+            assertNull(viewModel.state.value.currentlyPlayingEpisodeId)
+
+            holder.updatePlayingState(PlayingState.PLAYING)
+            withTimeout(WAIT_TIMEOUT_MS) { playingReceived.await() }
+            delay(SETTLE_DELAY_MS)
+
+            val emissionsBeforeTicks = emissions.size
+            holder.updatePosition(1_000L)
+            holder.updatePosition(2_000L)
+            holder.updatePosition(3_000L)
+            delay(SETTLE_DELAY_MS)
+            assertEquals(emissionsBeforeTicks, emissions.size)
+
+            holder.updatePlayingState(PlayingState.NOT_PLAYING)
+            withTimeout(WAIT_TIMEOUT_MS) { pausedReceived.await() }
+            assertNull(viewModel.state.value.currentlyPlayingEpisodeId)
+
+            collectorJob.cancel()
         }
 
     private fun assertSortOrder(
@@ -197,6 +266,7 @@ class QueueViewModelTest : BaseTest() {
                 episodeController = FakeEpisodeController(),
                 settings = settings,
                 episodesRepository = repository,
+                playbackStateHolder = get<PlaybackStateHolder>(),
             )
 
         val initialLoaded = CompletableDeferred<Unit>()
