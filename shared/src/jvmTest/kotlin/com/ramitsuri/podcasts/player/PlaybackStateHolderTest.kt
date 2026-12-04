@@ -209,6 +209,28 @@ class PlaybackStateHolderTest : BaseTest() {
             assertEquals(false, holder.state.value.activeEpisode?.isCompleted)
         }
 
+    @Test
+    fun awaitHydratedStateWaitsForInitialEpisodeAndPlayingState() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val settings = get<Settings>()
+            insertEpisodes(episode(id = "e1", podcastId = 1).copy(title = "Hydrated"))
+            repository.setCurrentlyPlayingEpisodeId("e1")
+            settings.setPlayingState(PlayingState.LOADING)
+
+            val holder =
+                PlaybackStateHolder(
+                    episodesRepository = repository,
+                    settings = settings,
+                    coroutineScope = get<CoroutineScope>(),
+                )
+
+            val hydrated = holder.awaitHydratedState()
+            assertEquals("e1", hydrated.activeEpisode?.id)
+            assertEquals("Hydrated", hydrated.activeEpisode?.title)
+            assertEquals(PlayingState.LOADING, hydrated.playingState)
+        }
+
     private suspend fun insertEpisodes(vararg episodes: Episode) {
         val podcasts =
             episodes

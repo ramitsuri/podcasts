@@ -41,7 +41,6 @@ import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.SessionHistoryRepository
 import com.ramitsuri.podcasts.utils.LogHelper
 import com.ramitsuri.podcasts.utils.getEpisodeDeepLinkIntent
-import com.ramitsuri.podcasts.widget.AppWidget.Companion.updateWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -187,16 +186,11 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
 
         launchSuspend {
             playbackStateHolder.state
-                .map { state ->
-                    state.activeEpisode?.let { episode ->
-                        episode to (state.playingState == PlayingState.PLAYING)
-                    }
-                }
-                .distinctUntilChanged()
+                .map { it.activeEpisode }
                 .filterNotNull()
-                .collect { (episode, playing) ->
-                    LogHelper.d(TAG, "Updating session activity - episode: ${episode.title}, playing: $playing")
-                    updateWidget(episode, playing)
+                .distinctUntilChangedBy { it.id to it.podcastId }
+                .collect { episode ->
+                    LogHelper.d(TAG, "Updating session activity - episode: ${episode.title}")
                     getEpisodeDeepLinkIntent(episode)?.let { pendingIntent ->
                         mediaSession?.setSessionActivity(pendingIntent)
                     }

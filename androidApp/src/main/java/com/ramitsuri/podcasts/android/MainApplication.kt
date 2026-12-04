@@ -31,6 +31,7 @@ import com.ramitsuri.podcasts.utils.EpisodeFetcher
 import com.ramitsuri.podcasts.utils.LanguageHelper
 import com.ramitsuri.podcasts.utils.Logger
 import com.ramitsuri.podcasts.utils.RemoteConfigHelper
+import com.ramitsuri.podcasts.widget.WidgetSynchronizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,6 +51,7 @@ class MainApplication : Application(), ImageLoaderFactory, KoinComponent {
     private val longLivingScope by inject<CoroutineScope>()
     private val playerController by inject<PlayerController>()
     private val remoteConfigHelper by inject<RemoteConfigHelper>()
+    private val widgetSynchronizer by inject<WidgetSynchronizer>()
 
     override fun onCreate() {
         super.onCreate()
@@ -62,6 +64,7 @@ class MainApplication : Application(), ImageLoaderFactory, KoinComponent {
         longLivingScope.launch {
             settings.removeLegacySettings()
         }
+        widgetSynchronizer.start()
         playerController.initializePlayer()
     }
 
@@ -151,6 +154,14 @@ class MainApplication : Application(), ImageLoaderFactory, KoinComponent {
                     DownloadManagerListener(
                         episodesRepository = get<EpisodesRepository>(),
                         longLivingScope = get<CoroutineScope>(),
+                    )
+                }
+
+                single<WidgetSynchronizer> {
+                    WidgetSynchronizer(
+                        context = get<Application>(),
+                        playbackStateHolder = get<PlaybackStateHolder>(),
+                        coroutineScope = get<CoroutineScope>(),
                     )
                 }
                 workManagerFactory()

@@ -26,6 +26,7 @@ class PlaybackStateHolder internal constructor(
     coroutineScope: CoroutineScope,
 ) {
     private val refreshTrigger = MutableStateFlow(0)
+    private val hydrated = MutableStateFlow(false)
     private var hydrationSnapshot = HydrationSnapshot()
     private var hasExplicitPosition = false
 
@@ -78,6 +79,7 @@ class PlaybackStateHolder internal constructor(
                         sleepTimer = persisted.sleepTimer,
                     )
                 }
+                hydrated.value = true
             }
         }
     }
@@ -131,7 +133,13 @@ class PlaybackStateHolder internal constructor(
                 trimSilence = trimSilence,
                 sleepTimer = sleepTimer,
             )
+        hydrated.value = true
         refreshTrigger.update { it + 1 }
+    }
+
+    suspend fun awaitHydratedState(): PlaybackState {
+        hydrated.first { it }
+        return state.value
     }
 
     private fun syncPositionFromEpisode(episode: Episode?) {

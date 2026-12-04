@@ -55,4 +55,5 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
 
     testImplementation(kotlin("test-junit"))
+    testImplementation(libs.coroutines.test)
 }
