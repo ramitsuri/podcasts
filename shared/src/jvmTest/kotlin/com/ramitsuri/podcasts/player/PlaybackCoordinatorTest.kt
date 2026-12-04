@@ -226,8 +226,7 @@ class PlaybackCoordinatorTest : BaseTest() {
     fun markPlayedWhenActiveAndPlayingAdvancesToNextInQueue() =
         runBlocking {
             val repository = get<EpisodesRepository>()
-            val settings = get<Settings>()
-            settings.setPlayingState(PlayingState.PLAYING)
+            get<PlaybackStateHolder>().updatePlayingState(PlayingState.PLAYING)
             val target = RecordingPlaybackTarget()
             insertEpisodes(
                 episode(id = "e1", podcastId = 1, queuePosition = 0),
@@ -253,7 +252,7 @@ class PlaybackCoordinatorTest : BaseTest() {
         runBlocking {
             val repository = get<EpisodesRepository>()
             val settings = get<Settings>()
-            settings.setPlayingState(PlayingState.LOADING)
+            get<PlaybackStateHolder>().updatePlayingState(PlayingState.LOADING)
             settings.setSleepTimer(SleepTimer.EndOfEpisode)
             val target = RecordingPlaybackTarget()
             insertEpisodes(
@@ -275,8 +274,7 @@ class PlaybackCoordinatorTest : BaseTest() {
     fun markPlayedWhenActiveAndPausedMarksCompletedWithoutStartingAudio() =
         runBlocking {
             val repository = get<EpisodesRepository>()
-            val settings = get<Settings>()
-            settings.setPlayingState(PlayingState.NOT_PLAYING)
+            get<PlaybackStateHolder>().updatePlayingState(PlayingState.NOT_PLAYING)
             val target = RecordingPlaybackTarget()
             insertEpisodes(
                 episode(id = "e1", podcastId = 1, queuePosition = 0),
@@ -296,8 +294,7 @@ class PlaybackCoordinatorTest : BaseTest() {
     fun markPlayedOnNonActiveEpisodeDoesNotInterruptActivePlayback() =
         runBlocking {
             val repository = get<EpisodesRepository>()
-            val settings = get<Settings>()
-            settings.setPlayingState(PlayingState.PLAYING)
+            get<PlaybackStateHolder>().updatePlayingState(PlayingState.PLAYING)
             val target = RecordingPlaybackTarget()
             insertEpisodes(
                 episode(id = "e1", podcastId = 1, queuePosition = 0),

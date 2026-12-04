@@ -38,12 +38,6 @@ class PlaybackStateHolder internal constructor(
 
     init {
         coroutineScope.launch {
-            settings.getPlayingStateFlow().collect { playingState ->
-                _state.update { it.copy(playingState = playingState) }
-            }
-        }
-
-        coroutineScope.launch {
             val activeEpisodeFlow =
                 combine(
                     settings.getCurrentEpisodeId(),
@@ -86,8 +80,6 @@ class PlaybackStateHolder internal constructor(
 
     fun updatePlayingState(playingState: PlayingState) {
         _state.update { it.copy(playingState = playingState) }
-        // Keep legacy Settings.playingState synced until all screens and widget migrate off it
-        settings.setPlayingState(playingState)
     }
 
     fun updatePosition(positionMs: Long) {
@@ -112,7 +104,6 @@ class PlaybackStateHolder internal constructor(
 
     suspend fun refresh() {
         val episode = episodesRepository.getCurrentEpisode().firstOrNull()
-        val playingState = settings.getPlayingStateFlow().first()
         val speed = settings.getPlaybackSpeedFlow().first()
         val trimSilence = settings.getTrimSilenceFlow().first()
         val sleepTimer = settings.getSleepTimerFlow().first()
@@ -125,14 +116,14 @@ class PlaybackStateHolder internal constructor(
             )
         hasExplicitPosition = false
         _positionMs.value = episode.initialPositionMs()
-        _state.value =
-            PlaybackState(
+        _state.update { current ->
+            current.copy(
                 activeEpisode = episode,
-                playingState = playingState,
                 playbackSpeed = speed,
                 trimSilence = trimSilence,
                 sleepTimer = sleepTimer,
             )
+        }
         hydrated.value = true
         refreshTrigger.update { it + 1 }
     }

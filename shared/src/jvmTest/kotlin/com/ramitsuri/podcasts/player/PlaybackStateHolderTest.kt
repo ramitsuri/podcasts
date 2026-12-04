@@ -125,18 +125,16 @@ class PlaybackStateHolderTest : BaseTest() {
         }
 
     @Test
-    fun legacySettingsPlayingStateBridgeStaysInSync() =
+    fun updatePlayingStateUpdatesStateAndSurvivesRefresh() =
         runBlocking {
-            val settings = get<Settings>()
             val holder = get<PlaybackStateHolder>()
             delay(SETTLE_DELAY_MS)
 
             holder.updatePlayingState(PlayingState.PLAYING)
-            assertEquals(PlayingState.PLAYING, settings.getPlayingStateFlow().first())
             assertEquals(PlayingState.PLAYING, holder.state.value.playingState)
 
-            settings.setPlayingState(PlayingState.LOADING)
-            delay(SETTLE_DELAY_MS)
+            holder.updatePlayingState(PlayingState.LOADING)
+            holder.refresh()
             assertEquals(PlayingState.LOADING, holder.state.value.playingState)
         }
 
@@ -216,7 +214,6 @@ class PlaybackStateHolderTest : BaseTest() {
             val settings = get<Settings>()
             insertEpisodes(episode(id = "e1", podcastId = 1).copy(title = "Hydrated"))
             repository.setCurrentlyPlayingEpisodeId("e1")
-            settings.setPlayingState(PlayingState.LOADING)
 
             val holder =
                 PlaybackStateHolder(
@@ -224,6 +221,7 @@ class PlaybackStateHolderTest : BaseTest() {
                     settings = settings,
                     coroutineScope = get<CoroutineScope>(),
                 )
+            holder.updatePlayingState(PlayingState.LOADING)
 
             val hydrated = holder.awaitHydratedState()
             assertEquals("e1", hydrated.activeEpisode?.id)

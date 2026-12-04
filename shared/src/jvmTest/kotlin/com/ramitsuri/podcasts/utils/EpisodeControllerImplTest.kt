@@ -6,6 +6,7 @@ import com.ramitsuri.podcasts.database.dao.interfaces.PodcastsDao
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
@@ -27,8 +28,7 @@ class EpisodeControllerImplTest : BaseTest() {
             declare<PlayerController> { fakePlayer }
 
             val repository = get<EpisodesRepository>()
-            val settings = get<Settings>()
-            settings.setPlayingState(PlayingState.NOT_PLAYING)
+            get<PlaybackStateHolder>().updatePlayingState(PlayingState.NOT_PLAYING)
             insertEpisodes(
                 episode(id = "e1", podcastId = 1, queuePosition = 0),
                 episode(id = "e2", podcastId = 1, queuePosition = 1),
@@ -51,7 +51,7 @@ class EpisodeControllerImplTest : BaseTest() {
 
             val repository = get<EpisodesRepository>()
             val settings = get<Settings>()
-            settings.setPlayingState(PlayingState.PLAYING)
+            get<PlaybackStateHolder>().updatePlayingState(PlayingState.PLAYING)
             settings.setSleepTimer(SleepTimer.EndOfEpisode)
             insertEpisodes(
                 episode(id = "e1", podcastId = 1, queuePosition = 0),

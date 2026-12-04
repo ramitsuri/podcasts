@@ -1,22 +1,17 @@
 package com.ramitsuri.podcasts.settings
 
-import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.RemoveDownloadsAfter
 import com.ramitsuri.podcasts.model.ui.SleepTimer
 import com.ramitsuri.podcasts.utils.Constants
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
+import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Instant
-import java.util.UUID
 
 class Settings internal constructor(private val keyValueStore: KeyValueStore) {
-    private val playingState: MutableStateFlow<PlayingState> = MutableStateFlow(PlayingState.NOT_PLAYING)
-
     internal fun getCurrentEpisodeId(): Flow<String?> {
         return keyValueStore.getStringFlow(Key.CURRENTLY_PLAYING_EPISODE_ID, null)
     }
@@ -33,14 +28,6 @@ class Settings internal constructor(private val keyValueStore: KeyValueStore) {
 
     suspend fun setPlaybackSpeed(speed: Float) {
         keyValueStore.putFloat(Key.PLAYBACK_SPEED, speed)
-    }
-
-    fun getPlayingStateFlow(): Flow<PlayingState> {
-        return playingState
-    }
-
-    fun setPlayingState(playingState: PlayingState) {
-        this.playingState.update { playingState }
     }
 
     fun getTrimSilenceFlow(): Flow<Boolean> {
