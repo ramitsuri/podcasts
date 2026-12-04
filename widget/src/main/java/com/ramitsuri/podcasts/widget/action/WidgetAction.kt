@@ -6,6 +6,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import com.ramitsuri.podcasts.player.PlaybackCoordinator
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.utils.LogHelper
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import org.koin.core.component.inject
 
 internal class WidgetAction : ActionCallback, KoinComponent {
     private val controller by inject<PlayerController>()
+    private val playbackCoordinator by inject<PlaybackCoordinator>()
 
     override suspend fun onAction(
         context: Context,
@@ -29,11 +31,11 @@ internal class WidgetAction : ActionCallback, KoinComponent {
         withContext(Dispatchers.Main) {
             when (actionType) {
                 ActionType.PLAY -> {
-                    controller.playCurrentEpisode()
+                    playbackCoordinator.playActiveEpisode()
                 }
 
                 ActionType.PAUSE -> {
-                    controller.pause()
+                    playbackCoordinator.pause()
                 }
 
                 ActionType.SKIP -> {

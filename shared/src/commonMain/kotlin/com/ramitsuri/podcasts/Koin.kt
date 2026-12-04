@@ -22,6 +22,8 @@ import com.ramitsuri.podcasts.network.api.interfaces.CategoriesApi
 import com.ramitsuri.podcasts.network.api.interfaces.EpisodesApi
 import com.ramitsuri.podcasts.network.api.interfaces.PodcastsApi
 import com.ramitsuri.podcasts.network.provideHttpClient
+import com.ramitsuri.podcasts.player.PlaybackCoordinator
+import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.BackupRestoreRepository
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
@@ -203,11 +205,19 @@ private val coreModule =
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         }
 
+        single<PlaybackCoordinator> {
+            PlaybackCoordinator(
+                episodesRepository = get(),
+                settings = get(),
+                defaultTarget = get<PlayerController>(),
+            )
+        }
+
         single<EpisodeController> {
             EpisodeControllerImpl(
                 longLivingScope = get(),
                 episodesRepository = get(),
-                playerController = get(),
+                playbackCoordinator = get(),
                 episodeDownloader = get(),
             )
         }

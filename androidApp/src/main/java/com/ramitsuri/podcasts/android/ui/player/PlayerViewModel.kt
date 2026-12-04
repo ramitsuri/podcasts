@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.ui.PlayerViewState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
+import com.ramitsuri.podcasts.player.PlaybackCoordinator
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
@@ -25,6 +26,7 @@ import kotlin.time.Duration.Companion.minutes
 
 class PlayerViewModel(
     private val playerController: PlayerController,
+    private val playbackCoordinator: PlaybackCoordinator,
     private val longLivingScope: CoroutineScope,
     private val settings: Settings,
     private val episodesRepository: EpisodesRepository,
@@ -81,11 +83,13 @@ class PlayerViewModel(
     }
 
     fun onPlayClicked() {
-        playerController.playCurrentEpisode()
+        longLivingScope.launch {
+            playbackCoordinator.playActiveEpisode()
+        }
     }
 
     fun onPauseClicked() {
-        playerController.pause()
+        playbackCoordinator.pause()
     }
 
     fun onSkipRequested() {
@@ -244,6 +248,7 @@ class PlayerViewModel(
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return PlayerViewModel(
                         playerController = get<PlayerController>(),
+                        playbackCoordinator = get<PlaybackCoordinator>(),
                         longLivingScope = get<CoroutineScope>(),
                         settings = get<Settings>(),
                         episodesRepository = get<EpisodesRepository>(),

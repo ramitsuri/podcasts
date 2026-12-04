@@ -1,23 +1,11 @@
 package com.ramitsuri.podcasts.player
 
-import com.ramitsuri.podcasts.model.Episode
-
-interface PlayerController {
+interface PlayerController : PlaybackTarget {
     fun initializePlayer()
-
-    fun play(episode: Episode)
-
-    fun playCurrentEpisode()
-
-    fun pause()
 
     suspend fun seek(byPercentOfDuration: Float)
 
     suspend fun skip()
 
     suspend fun replay()
-
-    fun playNext()
-
-    fun hasNext(): Boolean
 }

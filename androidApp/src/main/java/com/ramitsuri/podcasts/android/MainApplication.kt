@@ -116,9 +116,7 @@ class MainApplication : Application(), ImageLoaderFactory, KoinComponent {
                 single<PlayerController> {
                     PlayerControllerImpl(
                         context = get<Application>(),
-                        coroutineScope = get<CoroutineScope>(),
                         episodesRepository = get<EpisodesRepository>(),
-                        settings = get<Settings>(),
                     )
                 }
 

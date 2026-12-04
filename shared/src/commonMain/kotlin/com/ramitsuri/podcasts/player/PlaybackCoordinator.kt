@@ -1,0 +1,129 @@
+package com.ramitsuri.podcasts.player
+
+import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.model.ui.SleepTimer
+import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.settings.Settings
+import com.ramitsuri.podcasts.utils.LogHelper
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class PlaybackCoordinator internal constructor(
+    private val episodesRepository: EpisodesRepository,
+    private val settings: Settings,
+    private val defaultTarget: PlaybackTarget,
+) {
+    private val mutex = Mutex()
+
+    suspend fun play(episode: Episode) {
+        mutex.withLock {
+            playInternal(episode = episode, target = defaultTarget)
+        }
+    }
+
+    suspend fun playActiveEpisode() {
+        mutex.withLock {
+            val episode = episodesRepository.getCurrentEpisode().firstOrNull()
+            if (episode != null) {
+                playInternal(episode = episode, target = defaultTarget)
+            } else {
+                LogHelper.v(TAG, "Active episode is null")
+            }
+        }
+    }
+
+    fun pause() {
+        defaultTarget.pause()
+    }
+
+    suspend fun markPlayed(episodeId: String) {
+        mutex.withLock {
+            val activeEpisode = episodesRepository.getCurrentEpisode().firstOrNull()
+            val isPlaying = settings.getPlayingStateFlow().first().isPlaying
+            if (activeEpisode?.id == episodeId && isPlaying) {
+                completeAndAdvance(episode = activeEpisode, target = defaultTarget)
+            } else {
+                episodesRepository.markPlayed(episodeId)
+            }
+        }
+    }
+
+    suspend fun onEpisodeCompleted(
+        completedEpisodeId: String? = null,
+        target: PlaybackTarget = defaultTarget,
+    ) {
+        mutex.withLock {
+            val activeEpisode =
+                completedEpisodeId?.let { episodesRepository.getEpisode(it) }
+                    ?: episodesRepository.getCurrentEpisode().firstOrNull()
+            if (activeEpisode == null) {
+                target.stop()
+                return
+            }
+            completeAndAdvance(episode = activeEpisode, target = target)
+        }
+    }
+
+    private suspend fun playInternal(
+        episode: Episode,
+        target: PlaybackTarget,
+    ) {
+        episodesRepository.setCurrentlyPlayingEpisodeId(episode.id)
+        if (episode.isCompleted) {
+            episodesRepository.markNotPlayed(episode.id)
+        }
+        target.play(episode, fromBeginning = episode.isCompleted)
+    }
+
+    private suspend fun completeAndAdvance(
+        episode: Episode,
+        target: PlaybackTarget,
+    ) {
+        val sleepTimer = settings.getSleepTimerFlow().first()
+        val autoPlayEnabled = settings.autoPlayNextInQueue().first()
+        val queue = episodesRepository.getQueue()
+
+        episodesRepository.markPlayed(episode.id)
+
+        if (sleepTimer is SleepTimer.EndOfEpisode) {
+            settings.setSleepTimer(SleepTimer.None)
+            target.stop()
+            return
+        }
+
+        val nextEpisode =
+            if (autoPlayEnabled) {
+                nextEpisodeInQueue(activeEpisode = episode, queue = queue)
+            } else {
+                null
+            }
+
+        if (nextEpisode != null) {
+            playInternal(episode = nextEpisode, target = target)
+        } else {
+            target.stop()
+        }
+    }
+
+    private fun nextEpisodeInQueue(
+        activeEpisode: Episode,
+        queue: List<Episode>,
+    ): Episode? {
+        val currentInQueue = queue.firstOrNull { it.id == activeEpisode.id }
+        return if (currentInQueue != null) {
+            queue
+                .filter { it.queuePosition > currentInQueue.queuePosition }
+                .minByOrNull { it.queuePosition }
+        } else {
+            queue
+                .filter { it.id != activeEpisode.id }
+                .minByOrNull { it.queuePosition }
+        }
+    }
+
+    companion object {
+        private const val TAG = "PlaybackCoordinator"
+    }
+}
