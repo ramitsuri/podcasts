@@ -15,9 +15,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,14 +28,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -43,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,6 +64,7 @@ import com.composables.core.BottomSheet
 import com.composables.core.SheetDetent
 import com.composables.core.SheetDetent.Companion.FullyExpanded
 import com.composables.core.rememberBottomSheetState
+import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.backuprestore.BackupRestoreScreen
 import com.ramitsuri.podcasts.android.ui.backuprestore.BackupRestoreViewModel
 import com.ramitsuri.podcasts.android.ui.components.ScreenEventListener
@@ -106,6 +116,7 @@ import com.ramitsuri.podcasts.viewmodel.SettingsViewModel
 import com.ramitsuri.podcasts.viewmodel.SubscriptionsViewModel
 import com.ramitsuri.podcasts.viewmodel.YearEndReviewViewModel
 import com.ramitsuri.podcasts.widget.AppWidget.Companion.addWidget
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -190,6 +201,26 @@ fun NavGraph(
                 factory = PlayerViewModel.factory(),
             )
         val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+        val snackbarHostState = remember { SnackbarHostState() }
+        LaunchedEffect(playerViewModel, snackbarHostState) {
+            playerViewModel.errors.collectLatest {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.player_playback_error),
+                        actionLabel = context.getString(R.string.retry),
+                        duration = SnackbarDuration.Long,
+                    )
+                if (result == SnackbarResult.ActionPerformed) {
+                    playerViewModel.onPlayClicked()
+                }
+            }
+        }
+        LaunchedEffect(playerState.playingState, snackbarHostState) {
+            if (playerState.playingState.isPlaying) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+        }
         var peekHeightPx by remember { mutableIntStateOf(0) }
         val bottomSheetVisible = playerState.hasEverBeenPlayed && canShowPlayer
         bottomPadding =
@@ -743,6 +774,28 @@ fun NavGraph(
             BackHandler(sheetExpandProgress == 1f) {
                 expandOrCollapsePlayer(false)
             }
+            val collapsedSnackbarPadding =
+                if (bottomSheetVisible) {
+                    bottomPadding
+                } else {
+                    innerPadding.calculateBottomPadding()
+                }
+            val expandedSnackbarPadding =
+                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            bottom =
+                                lerp(
+                                    collapsedSnackbarPadding,
+                                    expandedSnackbarPadding,
+                                    sheetExpandProgress,
+                                ),
+                        ),
+            )
         }
     }
 }

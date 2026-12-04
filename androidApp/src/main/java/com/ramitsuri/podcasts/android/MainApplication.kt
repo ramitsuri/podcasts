@@ -17,6 +17,7 @@ import com.ramitsuri.podcasts.AppInfo
 import com.ramitsuri.podcasts.android.media.DownloadManagerListener
 import com.ramitsuri.podcasts.android.media.EpisodeDownloaderImpl
 import com.ramitsuri.podcasts.android.media.PlayerControllerImpl
+import com.ramitsuri.podcasts.android.media.createHttpDataSourceFactory
 import com.ramitsuri.podcasts.android.utils.AndroidLanguageHelper
 import com.ramitsuri.podcasts.android.utils.EpisodeFetchWorker
 import com.ramitsuri.podcasts.download.EpisodeDownloader
@@ -106,12 +107,16 @@ class MainApplication : Application(), ImageLoaderFactory, KoinComponent {
                     )
                 }
 
+                single<DefaultHttpDataSource.Factory> {
+                    createHttpDataSourceFactory(BuildConfig.VERSION_NAME)
+                }
+
                 single<DownloadManager> {
                     DownloadManager(
                         applicationContext,
                         get<DatabaseProvider>(),
                         get<Cache>(),
-                        DefaultHttpDataSource.Factory(),
+                        get<DefaultHttpDataSource.Factory>(),
                         Dispatchers.IO.limitedParallelism(4).asExecutor(),
                     ).apply {
                         maxParallelDownloads = 3

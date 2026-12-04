@@ -55,21 +55,15 @@ class PlayerControllerImpl(
         fromBeginning: Boolean,
     ) {
         commandQueue.enqueueOrExecute { controller ->
-            val isSameItem = controller.currentMediaItem?.mediaId == episode.id
-            if (!isSameItem) {
-                controller.setMediaItemForEpisode(episode, context = appContext, fromBeginning = fromBeginning)
-                controller.prepare()
-            } else {
-                if (fromBeginning) {
-                    controller.seekTo(0L)
-                }
-                if (controller.playbackState == Player.STATE_IDLE ||
-                    controller.playbackState == Player.STATE_ENDED
-                ) {
-                    controller.prepare()
-                }
-            }
-            controller.play()
+            playOnPlayer(
+                player = controller,
+                episodeId = episode.id,
+                fromBeginning = fromBeginning,
+                resumePositionMs = playbackStateHolder.positionMs.value,
+                setMediaItem = {
+                    controller.setMediaItemForEpisode(episode, context = appContext, fromBeginning = fromBeginning)
+                },
+            )
         }
     }
 
@@ -172,4 +166,31 @@ class PlayerControllerImpl(
         private const val SKIP_SECONDS = 30
         private const val REPLAY_SECONDS = 10
     }
+}
+
+internal fun playOnPlayer(
+    player: Player,
+    episodeId: String,
+    fromBeginning: Boolean,
+    resumePositionMs: Long,
+    setMediaItem: () -> Unit,
+) {
+    val isSameItem = player.currentMediaItem?.mediaId == episodeId
+    if (!isSameItem) {
+        setMediaItem()
+        player.prepare()
+    } else {
+        if (fromBeginning) {
+            player.seekTo(0L)
+        } else if (player.playbackState == Player.STATE_IDLE) {
+            // Reconcile idle player position with holder because stop() leaves ExoPlayer at EOF
+            player.seekTo(resumePositionMs)
+        }
+        if (player.playbackState == Player.STATE_IDLE ||
+            player.playbackState == Player.STATE_ENDED
+        ) {
+            player.prepare()
+        }
+    }
+    player.play()
 }

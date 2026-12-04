@@ -4,6 +4,7 @@ import com.ramitsuri.podcasts.BaseTest
 import com.ramitsuri.podcasts.database.dao.interfaces.EpisodesDao
 import com.ramitsuri.podcasts.database.dao.interfaces.PodcastsDao
 import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.model.PlaybackError
 import com.ramitsuri.podcasts.model.PlaybackState
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
@@ -227,6 +228,47 @@ class PlaybackStateHolderTest : BaseTest() {
             assertEquals("e1", hydrated.activeEpisode?.id)
             assertEquals("Hydrated", hydrated.activeEpisode?.title)
             assertEquals(PlayingState.LOADING, hydrated.playingState)
+        }
+
+    @Test
+    fun emitErrorDeliversTransientErrorsWithoutMutatingStateOrPosition() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val holder = get<PlaybackStateHolder>()
+            insertEpisodes(
+                episode(id = "e1", podcastId = 1).copy(
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = SAVED_PROGRESS_SECONDS,
+                ),
+            )
+            repository.setCurrentlyPlayingEpisodeId("e1")
+            delay(SETTLE_DELAY_MS)
+            holder.updatePosition(42_000L)
+
+            val stateEmissions = mutableListOf<PlaybackState>()
+            val stateJob =
+                launch(Dispatchers.Unconfined) {
+                    holder.state.collect { stateEmissions.add(it) }
+                }
+            val errors = mutableListOf<PlaybackError>()
+            val errorJob =
+                launch(Dispatchers.Unconfined) {
+                    holder.errors.collect { errors.add(it) }
+                }
+            val initialStateCount = stateEmissions.size
+
+            val firstError = PlaybackError(episodeId = "e1", message = "Network dropped")
+            val secondError = PlaybackError(episodeId = "e1", message = "Timeout")
+            holder.emitError(firstError)
+            holder.emitError(secondError)
+            delay(SETTLE_DELAY_MS)
+            stateJob.cancel()
+            errorJob.cancel()
+
+            assertEquals(listOf(firstError, secondError), errors)
+            assertEquals(initialStateCount, stateEmissions.size)
+            assertEquals("e1", holder.state.value.activeEpisode?.id)
+            assertEquals(42_000L, holder.positionMs.value)
         }
 
     private suspend fun insertEpisodes(vararg episodes: Episode) {

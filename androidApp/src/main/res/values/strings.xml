@@ -69,6 +69,8 @@
     <string name="player_sleep_timer_five_min">5 min</string>
     <string name="player_sleep_timer_to_episode_completion">to episode completion</string>
     <string name="player_sleep_timer_minutes">min</string>
+    <string name="player_playback_error">Playback failed</string>
+    <string name="retry">Retry</string>
 
     <!-- Library screen -->
     <string name="library_queue">Queue</string>

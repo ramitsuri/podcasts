@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Player.STATE_BUFFERING
 import androidx.media3.common.util.UnstableApi
@@ -68,6 +69,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(UnstableApi::class)
 class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
     private val cache by inject<Cache>()
+    private val httpDataSourceFactory by inject<DefaultHttpDataSource.Factory>()
     private val episodesRepository by inject<EpisodesRepository>()
     private val sessionHistoryRepository by inject<SessionHistoryRepository>()
     private val playbackCoordinator by inject<PlaybackCoordinator>()
@@ -89,6 +91,16 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
     private var insertStartActionJob: Job? = null
     private var insertStopActionJob: Job? = null
     private var insertSpeedChangeActionJob: Job? = null
+
+    private val playerErrorHandler =
+        PlayerErrorHandler(
+            currentHolderPositionMs = { playbackStateHolder.positionMs.value },
+            pausePlayer = { mediaSession?.player?.pause() },
+            clearTransitionFlag = { isTransitioningToNextEpisode.set(false) },
+            updatePlayingState = playbackStateHolder::updatePlayingState,
+            flushPosition = ::flushPosition,
+            emitError = playbackStateHolder::emitError,
+        )
 
     private val servicePlaybackTarget =
         object : PlaybackTarget {
@@ -149,7 +161,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
         val cacheFactory =
             CacheDataSource.Factory()
                 .setCache(cache)
-                .setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
+                .setUpstreamDataSourceFactory(httpDataSourceFactory)
                 .setCacheWriteDataSinkFactory(null)
         val mediaSourceFactory = ProgressiveMediaSource.Factory(cacheFactory)
         val audioOnlyRenderersFactory =
@@ -614,6 +626,21 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                     playProgressTracker.reset(episode.id)
                 }
             }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            LogHelper.v(TAG, "ExoPlayer error: ${error.errorCodeName} - ${error.message}")
+            val player = mediaSession?.player
+            val mediaId = player?.currentMediaItem?.mediaId ?: activeEpisode.value?.id
+            val hasPlayedActiveEpisode = mediaId != null && playedEpisodeId == mediaId
+            val playerPositionMs = player?.currentPosition ?: 0L
+            playedEpisodeId = null
+            playerErrorHandler.onPlayerError(
+                episodeId = mediaId,
+                hasPlayedActiveEpisode = hasPlayedActiveEpisode,
+                playerPositionMs = playerPositionMs,
+                errorMessage = error.localizedMessage ?: error.message,
+            )
         }
     }
 

@@ -3,6 +3,8 @@ package com.ramitsuri.podcasts.android.ui.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.ramitsuri.podcasts.model.PlaybackError
+import com.ramitsuri.podcasts.model.PlaybackState
 import com.ramitsuri.podcasts.model.ui.PlayerViewState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
 import com.ramitsuri.podcasts.player.PlaybackCoordinator
@@ -12,7 +14,9 @@ import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -22,23 +26,57 @@ import org.koin.core.component.get
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 
-class PlayerViewModel(
-    private val playerController: PlayerController,
-    private val playbackCoordinator: PlaybackCoordinator,
-    private val playbackStateHolder: PlaybackStateHolder,
+class PlayerViewModel internal constructor(
+    private val playbackStateFlow: StateFlow<PlaybackState>,
+    private val positionMsFlow: StateFlow<Long>,
+    private val playbackErrorsFlow: Flow<PlaybackError>,
     private val longLivingScope: CoroutineScope,
-    private val episodesRepository: EpisodesRepository,
     private val clock: Clock,
+    private val playActiveEpisode: suspend () -> Unit,
+    private val pausePlayback: () -> Unit,
+    private val skipAction: suspend () -> Unit,
+    private val replayAction: suspend () -> Unit,
+    private val seekAction: suspend (Float) -> Unit,
+    private val setPlaybackSpeedAction: suspend (Float) -> Unit,
+    private val setTrimSilenceAction: suspend (Boolean) -> Unit,
+    private val setSleepTimerAction: suspend (SleepTimer) -> Unit,
+    private val updateFavoriteAction: suspend (String, Boolean) -> Unit,
 ) : ViewModel() {
+    constructor(
+        playerController: PlayerController,
+        playbackCoordinator: PlaybackCoordinator,
+        playbackStateHolder: PlaybackStateHolder,
+        longLivingScope: CoroutineScope,
+        episodesRepository: EpisodesRepository,
+        clock: Clock,
+    ) : this(
+        playbackStateFlow = playbackStateHolder.state,
+        positionMsFlow = playbackStateHolder.positionMs,
+        playbackErrorsFlow = playbackStateHolder.errors,
+        longLivingScope = longLivingScope,
+        clock = clock,
+        playActiveEpisode = playbackCoordinator::playActiveEpisode,
+        pausePlayback = playbackCoordinator::pause,
+        skipAction = playerController::skip,
+        replayAction = playerController::replay,
+        seekAction = playerController::seek,
+        setPlaybackSpeedAction = playbackStateHolder::setPlaybackSpeed,
+        setTrimSilenceAction = playbackStateHolder::setTrimSilence,
+        setSleepTimerAction = playbackStateHolder::setSleepTimer,
+        updateFavoriteAction = episodesRepository::updateFavorite,
+    )
+
     private val _state = MutableStateFlow(PlayerViewState())
     val state = _state.asStateFlow()
+
+    val errors: Flow<PlaybackError> = playbackErrorsFlow
 
     private var updateSeekJob: Job? = null
     private var customSleepTimerJob: Job? = null
 
     init {
         viewModelScope.launch {
-            playbackStateHolder.state.collect { playbackState ->
+            playbackStateFlow.collect { playbackState ->
                 _state.update { current ->
                     current.copy(
                         episode = playbackState.activeEpisode,
@@ -54,7 +92,7 @@ class PlayerViewModel(
         }
 
         viewModelScope.launch {
-            playbackStateHolder.positionMs.collect { positionMs ->
+            positionMsFlow.collect { positionMs ->
                 _state.update { current ->
                     val updated = current.copy(positionMs = positionMs)
                     if (updated.sleepTimer is SleepTimer.EndOfEpisode) {
@@ -69,24 +107,24 @@ class PlayerViewModel(
 
     fun onPlayClicked() {
         longLivingScope.launch {
-            playbackCoordinator.playActiveEpisode()
+            playActiveEpisode()
         }
     }
 
     fun onPauseClicked() {
-        playbackCoordinator.pause()
+        pausePlayback()
     }
 
     fun onSkipRequested() {
         viewModelScope.launch {
-            playerController.skip()
+            skipAction()
             _state.update { it.copy(tempPlayProgress = null) }
         }
     }
 
     fun onReplayRequested() {
         viewModelScope.launch {
-            playerController.replay()
+            replayAction()
             _state.update { it.copy(tempPlayProgress = null) }
         }
     }
@@ -97,7 +135,7 @@ class PlayerViewModel(
         updateSeekJob =
             viewModelScope.launch {
                 delay(300)
-                playerController.seek(toPercentOfDuration)
+                seekAction(toPercentOfDuration)
                 _state.update { it.copy(tempPlayProgress = null) }
             }
     }
@@ -109,7 +147,7 @@ class PlayerViewModel(
                 speed
                     .div(10f)
                     .coerceIn(0.1f, 3.0f)
-            playbackStateHolder.setPlaybackSpeed(rounded)
+            setPlaybackSpeedAction(rounded)
             _state.update { it.copy(playbackSpeed = speed) }
             // Updated on the player via MediaSessionService
         }
@@ -118,7 +156,7 @@ class PlayerViewModel(
     fun toggleTrimSilence() {
         longLivingScope.launch {
             val newTrimSilence = !_state.value.trimSilence
-            playbackStateHolder.setTrimSilence(newTrimSilence)
+            setTrimSilenceAction(newTrimSilence)
             _state.update { it.copy(trimSilence = newTrimSilence) }
             // Updated on the player via MediaSessionService
         }
@@ -126,19 +164,19 @@ class PlayerViewModel(
 
     fun onSleepTimerCancelRequested() {
         viewModelScope.launch {
-            playbackStateHolder.setSleepTimer(SleepTimer.None)
+            setSleepTimerAction(SleepTimer.None)
         }
     }
 
     fun onSleepTimerEndOfEpisodeRequested() {
         viewModelScope.launch {
-            playbackStateHolder.setSleepTimer(SleepTimer.EndOfEpisode)
+            setSleepTimerAction(SleepTimer.EndOfEpisode)
         }
     }
 
     fun onSleepTimerCustomRequested(minutes: Int) {
         viewModelScope.launch {
-            playbackStateHolder.setSleepTimer(SleepTimer.Custom(clock.now().plus(minutes.minutes)))
+            setSleepTimerAction(SleepTimer.Custom(clock.now().plus(minutes.minutes)))
         }
     }
 
@@ -149,7 +187,7 @@ class PlayerViewModel(
         }
         val newTime = currentSleepTimer.time.plus(5.minutes)
         viewModelScope.launch {
-            playbackStateHolder.setSleepTimer(SleepTimer.Custom(time = newTime))
+            setSleepTimerAction(SleepTimer.Custom(time = newTime))
         }
     }
 
@@ -165,7 +203,7 @@ class PlayerViewModel(
                 currentSleepTimer.time.minus(5.minutes)
             }
         viewModelScope.launch {
-            playbackStateHolder.setSleepTimer(SleepTimer.Custom(time = newTime))
+            setSleepTimerAction(SleepTimer.Custom(time = newTime))
         }
     }
 
@@ -173,7 +211,7 @@ class PlayerViewModel(
         longLivingScope.launch {
             val episodeId = _state.value.episodeId
             if (episodeId != null) {
-                episodesRepository.updateFavorite(episodeId, true)
+                updateFavoriteAction(episodeId, true)
             }
         }
     }
@@ -182,7 +220,7 @@ class PlayerViewModel(
         longLivingScope.launch {
             val episodeId = _state.value.episodeId
             if (episodeId != null) {
-                episodesRepository.updateFavorite(episodeId, false)
+                updateFavoriteAction(episodeId, false)
             }
         }
     }

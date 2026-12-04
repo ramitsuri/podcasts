@@ -1,6 +1,7 @@
 package com.ramitsuri.podcasts.player
 
 import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.model.PlaybackError
 import com.ramitsuri.podcasts.model.PlaybackState
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
@@ -8,8 +9,12 @@ import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -35,6 +40,13 @@ class PlaybackStateHolder internal constructor(
 
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    private val _errors =
+        MutableSharedFlow<PlaybackError>(
+            extraBufferCapacity = ERROR_BUFFER_CAPACITY,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+    val errors: SharedFlow<PlaybackError> = _errors.asSharedFlow()
 
     init {
         coroutineScope.launch {
@@ -85,6 +97,10 @@ class PlaybackStateHolder internal constructor(
     fun updatePosition(positionMs: Long) {
         hasExplicitPosition = true
         _positionMs.value = positionMs.coerceAtLeast(0L)
+    }
+
+    fun emitError(error: PlaybackError) {
+        _errors.tryEmit(error)
     }
 
     suspend fun setPlaybackSpeed(speed: Float) {
@@ -176,5 +192,6 @@ class PlaybackStateHolder internal constructor(
 
     companion object {
         private const val MS_PER_SECOND = 1_000L
+        private const val ERROR_BUFFER_CAPACITY = 8
     }
 }
