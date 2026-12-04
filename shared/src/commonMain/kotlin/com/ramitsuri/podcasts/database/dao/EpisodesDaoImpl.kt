@@ -261,6 +261,20 @@ internal class EpisodesDaoImpl(
         }
     }
 
+    override suspend fun updateQueueOrder(episodeIds: List<String>) {
+        if (episodeIds.isEmpty()) return
+        withContext(ioDispatcher) {
+            episodeAdditionalInfoEntityQueries.transaction {
+                episodeIds.forEachIndexed { index, id ->
+                    episodeAdditionalInfoEntityQueries.updateQueuePosition(
+                        id = id,
+                        queuePosition = index,
+                    )
+                }
+            }
+        }
+    }
+
     override suspend fun addToQueue(id: String) {
         withContext(ioDispatcher) {
             val queuePosition =

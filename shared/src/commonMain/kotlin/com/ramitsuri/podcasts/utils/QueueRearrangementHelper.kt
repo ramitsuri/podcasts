@@ -16,7 +16,7 @@ class QueueRearrangementHelper(
     private val _queuePositions = MutableStateFlow<Map<String, Int>>(mapOf())
     val queuePositions = _queuePositions.asStateFlow()
 
-    private val queueRearrangementChannel = Channel<Positions>()
+    private val queueRearrangementChannel = Channel<QueueAction>()
 
     suspend fun updateQueuePositions(
         id1: String,
@@ -30,21 +30,41 @@ class QueueRearrangementHelper(
                 put(id2, position2)
             }
         }
-        queueRearrangementChannel.send(Positions(id1, position1, id2, position2))
+        queueRearrangementChannel.send(QueueAction.Swap(id1, position1, id2, position2))
+    }
+
+    suspend fun updateQueueOrder(episodeIds: List<String>) {
+        queueRearrangementChannel.send(QueueAction.Reorder(episodeIds))
     }
 
     init {
         scope.launch {
-            queueRearrangementChannel.consumeEach { positions ->
-                repo.updateQueuePositions(positions.id1, positions.position1, positions.id2, positions.position2)
+            queueRearrangementChannel.consumeEach { action ->
+                when (action) {
+                    is QueueAction.Swap -> {
+                        repo.updateQueuePositions(action.id1, action.position1, action.id2, action.position2)
+                    }
+
+                    is QueueAction.Reorder -> {
+                        // Clear drag overrides after any queued swaps have persisted so SQLite order takes over
+                        _queuePositions.value = emptyMap()
+                        repo.updateQueueOrder(action.episodeIds)
+                    }
+                }
             }
         }
     }
 
-    private data class Positions(
-        val id1: String,
-        val position1: Int,
-        val id2: String,
-        val position2: Int,
-    )
+    private sealed interface QueueAction {
+        data class Swap(
+            val id1: String,
+            val position1: Int,
+            val id2: String,
+            val position2: Int,
+        ) : QueueAction
+
+        data class Reorder(
+            val episodeIds: List<String>,
+        ) : QueueAction
+    }
 }

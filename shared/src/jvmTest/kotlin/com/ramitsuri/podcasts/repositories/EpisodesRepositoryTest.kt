@@ -7,9 +7,13 @@ import com.ramitsuri.podcasts.model.DownloadStatus
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.EpisodeSortOrder
 import com.ramitsuri.podcasts.model.Podcast
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,6 +91,75 @@ class EpisodesRepositoryTest : BaseTest() {
             val queuePositions = repository.getQueue().map { it.queuePosition }
             assertEquals(2, queuePositions.size)
             assert(queuePositions[0] != queuePositions[1])
+        }
+
+    @Test
+    fun testUpdateQueueOrderUpdatesPositionsAtomicallyInSingleEmission(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            insert(id = "1", queuePosition = 0)
+            insert(id = "2", queuePosition = 1)
+            insert(id = "3", queuePosition = 2)
+
+            val emissions = mutableListOf<List<String>>()
+            val initialReceived = CompletableDeferred<Unit>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    repository.getQueueFlow().collect { queue ->
+                        emissions.add(queue.map { it.id })
+                        initialReceived.complete(Unit)
+                    }
+                }
+
+            withTimeout(2_000) {
+                initialReceived.await()
+            }
+
+            repository.updateQueueOrder(listOf("3", "1", "2"))
+            delay(100)
+            collectorJob.cancel()
+
+            assertEquals(
+                listOf(
+                    listOf("1", "2", "3"),
+                    listOf("3", "1", "2"),
+                ),
+                emissions,
+            )
+            assertEquals(
+                listOf("3" to 0, "1" to 1, "2" to 2),
+                repository.getQueue().map { it.id to it.queuePosition },
+            )
+        }
+
+    @Test
+    fun testUpdateQueueOrderRepairsDuplicatePositions(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            insert(id = "1", queuePosition = 3)
+            insert(id = "2", queuePosition = 3)
+            insert(id = "3", queuePosition = 3)
+
+            repository.updateQueueOrder(listOf("2", "3", "1"))
+
+            assertEquals(
+                listOf("2" to 0, "3" to 1, "1" to 2),
+                repository.getQueue().map { it.id to it.queuePosition },
+            )
+        }
+
+    @Test
+    fun testUpdateQueueOrderWithEmptyListIsNoOp(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            insert(id = "1", queuePosition = 4)
+
+            repository.updateQueueOrder(emptyList())
+
+            assertEquals(
+                listOf("1" to 4),
+                repository.getQueue().map { it.id to it.queuePosition },
+            )
         }
 
     private suspend fun swapQueuePositions(

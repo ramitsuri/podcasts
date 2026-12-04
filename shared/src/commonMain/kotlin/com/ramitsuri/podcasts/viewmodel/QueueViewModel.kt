@@ -23,9 +23,8 @@ class QueueViewModel internal constructor(
     init {
         viewModelScope.launch {
             if (!settings.isDuplicateQueuePositionsIssueFixed()) {
-                episodesRepository.getQueue().forEachIndexed { index, episode ->
-                    episodesRepository.updateQueuePosition(episode.id, index)
-                }
+                val queueIds = episodesRepository.getQueue().map { it.id }
+                episodesRepository.updateQueueOrder(queueIds)
                 settings.setIsDuplicateQueuePositionsIssueFixed(true)
             }
         }
@@ -79,17 +78,17 @@ class QueueViewModel internal constructor(
     }
 
     fun onEpisodesSortRequested(queueSort: QueueSort) {
-        val episodes = state.value.episodes
         viewModelScope.launch {
-            when (queueSort) {
-                QueueSort.SHORTEST -> episodes.sortedBy { it.remainingDuration }
-                QueueSort.LONGEST -> episodes.sortedByDescending { it.remainingDuration }
-                QueueSort.OLDEST -> episodes.sortedBy { it.datePublished }
-                QueueSort.NEWEST -> episodes.sortedByDescending { it.datePublished }
-                QueueSort.PODCAST -> episodes.sortedWith(compareBy({ it.podcastName }, { it.datePublished }))
-            }.forEachIndexed { index, episode ->
-                episodesRepository.updateQueuePosition(episode.id, index)
-            }
+            val episodes = state.value.episodes.ifEmpty { episodesRepository.getQueue() }
+            val sortedIds =
+                when (queueSort) {
+                    QueueSort.SHORTEST -> episodes.sortedBy { it.remainingDuration }
+                    QueueSort.LONGEST -> episodes.sortedByDescending { it.remainingDuration }
+                    QueueSort.OLDEST -> episodes.sortedBy { it.datePublished }
+                    QueueSort.NEWEST -> episodes.sortedByDescending { it.datePublished }
+                    QueueSort.PODCAST -> episodes.sortedWith(compareBy({ it.podcastName }, { it.datePublished }))
+                }.map { it.id }
+            queueRearrangementHelper.updateQueueOrder(sortedIds)
         }
     }
 }

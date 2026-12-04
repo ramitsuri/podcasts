@@ -101,6 +101,8 @@ internal interface EpisodesDao {
         position2: Int,
     )
 
+    suspend fun updateQueueOrder(episodeIds: List<String>)
+
     suspend fun updateFavorite(
         id: String,
         isFavorite: Boolean,

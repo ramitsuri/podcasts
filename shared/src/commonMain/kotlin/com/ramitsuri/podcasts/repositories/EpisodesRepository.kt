@@ -282,6 +282,10 @@ class EpisodesRepository internal constructor(
         )
     }
 
+    suspend fun updateQueueOrder(episodeIds: List<String>) {
+        episodesDao.updateQueueOrder(episodeIds)
+    }
+
     suspend fun addToQueue(id: String) {
         // Adding with mutex because it relies on the latest value already written to the db for generating next
         // episode's queue position
