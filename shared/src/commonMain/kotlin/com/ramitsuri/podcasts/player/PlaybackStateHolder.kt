@@ -1,0 +1,181 @@
+package com.ramitsuri.podcasts.player
+
+import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.model.PlaybackState
+import com.ramitsuri.podcasts.model.PlayingState
+import com.ramitsuri.podcasts.model.ui.SleepTimer
+import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.settings.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlaybackStateHolder internal constructor(
+    private val episodesRepository: EpisodesRepository,
+    private val settings: Settings,
+    coroutineScope: CoroutineScope,
+) {
+    private val refreshTrigger = MutableStateFlow(0)
+    private var hydrationSnapshot = HydrationSnapshot()
+    private var hasExplicitPosition = false
+
+    private val _state = MutableStateFlow(PlaybackState())
+    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    init {
+        coroutineScope.launch {
+            settings.getPlayingStateFlow().collect { playingState ->
+                _state.update { it.copy(playingState = playingState) }
+            }
+        }
+
+        coroutineScope.launch {
+            val activeEpisodeFlow =
+                combine(
+                    settings.getCurrentEpisodeId(),
+                    refreshTrigger,
+                ) { episodeId, _ -> episodeId }
+                    .flatMapLatest { episodeId ->
+                        if (episodeId == null) {
+                            flowOf(null)
+                        } else {
+                            episodesRepository.getEpisodeFlow(episodeId)
+                        }
+                    }
+
+            combine(
+                activeEpisodeFlow,
+                settings.getPlaybackSpeedFlow(),
+                settings.getTrimSilenceFlow(),
+                settings.getSleepTimerFlow(),
+            ) { episode, speed, trimSilence, sleepTimer ->
+                PersistedPlaybackState(
+                    activeEpisode = episode,
+                    playbackSpeed = speed,
+                    trimSilence = trimSilence,
+                    sleepTimer = sleepTimer,
+                )
+            }.collect { persisted ->
+                syncPositionFromEpisode(persisted.activeEpisode)
+                _state.update { current ->
+                    current.copy(
+                        activeEpisode = persisted.activeEpisode,
+                        playbackSpeed = persisted.playbackSpeed,
+                        trimSilence = persisted.trimSilence,
+                        sleepTimer = persisted.sleepTimer,
+                    )
+                }
+            }
+        }
+    }
+
+    fun updatePlayingState(playingState: PlayingState) {
+        _state.update { it.copy(playingState = playingState) }
+        // Keep legacy Settings.playingState synced until all screens and widget migrate off it
+        settings.setPlayingState(playingState)
+    }
+
+    fun updatePosition(positionMs: Long) {
+        hasExplicitPosition = true
+        _positionMs.value = positionMs.coerceAtLeast(0L)
+    }
+
+    suspend fun setPlaybackSpeed(speed: Float) {
+        _state.update { it.copy(playbackSpeed = speed) }
+        settings.setPlaybackSpeed(speed)
+    }
+
+    suspend fun setTrimSilence(trimSilence: Boolean) {
+        _state.update { it.copy(trimSilence = trimSilence) }
+        settings.setTrimSilence(trimSilence)
+    }
+
+    suspend fun setSleepTimer(sleepTimer: SleepTimer) {
+        _state.update { it.copy(sleepTimer = sleepTimer) }
+        settings.setSleepTimer(sleepTimer)
+    }
+
+    suspend fun refresh() {
+        val episode = episodesRepository.getCurrentEpisode().firstOrNull()
+        val playingState = settings.getPlayingStateFlow().first()
+        val speed = settings.getPlaybackSpeedFlow().first()
+        val trimSilence = settings.getTrimSilenceFlow().first()
+        val sleepTimer = settings.getSleepTimerFlow().first()
+
+        hydrationSnapshot =
+            HydrationSnapshot(
+                hasHydrated = true,
+                episodeId = episode?.id,
+                wasCompleted = episode?.isCompleted ?: false,
+            )
+        hasExplicitPosition = false
+        _positionMs.value = episode.initialPositionMs()
+        _state.value =
+            PlaybackState(
+                activeEpisode = episode,
+                playingState = playingState,
+                playbackSpeed = speed,
+                trimSilence = trimSilence,
+                sleepTimer = sleepTimer,
+            )
+        refreshTrigger.update { it + 1 }
+    }
+
+    private fun syncPositionFromEpisode(episode: Episode?) {
+        val isInitialHydration = !hydrationSnapshot.hasHydrated && !hasExplicitPosition
+        val episodeChanged = hydrationSnapshot.hasHydrated && episode?.id != hydrationSnapshot.episodeId
+        val completedStatusChanged =
+            hydrationSnapshot.hasHydrated &&
+                episode != null &&
+                episode.id == hydrationSnapshot.episodeId &&
+                hydrationSnapshot.wasCompleted != episode.isCompleted
+
+        if (isInitialHydration || episodeChanged || completedStatusChanged) {
+            _positionMs.value = episode.initialPositionMs()
+            hasExplicitPosition = false
+        }
+        hydrationSnapshot =
+            HydrationSnapshot(
+                hasHydrated = true,
+                episodeId = episode?.id,
+                wasCompleted = episode?.isCompleted ?: false,
+            )
+    }
+
+    private fun Episode?.initialPositionMs(): Long {
+        if (this == null || isCompleted) {
+            return 0L
+        }
+        return progressInSeconds.coerceAtLeast(0) * MS_PER_SECOND
+    }
+
+    private data class HydrationSnapshot(
+        val hasHydrated: Boolean = false,
+        val episodeId: String? = null,
+        val wasCompleted: Boolean = false,
+    )
+
+    private data class PersistedPlaybackState(
+        val activeEpisode: Episode?,
+        val playbackSpeed: Float,
+        val trimSilence: Boolean,
+        val sleepTimer: SleepTimer,
+    )
+
+    companion object {
+        private const val MS_PER_SECOND = 1_000L
+    }
+}

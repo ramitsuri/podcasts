@@ -33,11 +33,12 @@ import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
 import com.ramitsuri.podcasts.navigation.Route
 import com.ramitsuri.podcasts.navigation.deepLinkWithArgValue
+import com.ramitsuri.podcasts.player.PlayProgressTracker
 import com.ramitsuri.podcasts.player.PlaybackCoordinator
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlaybackTarget
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.SessionHistoryRepository
-import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.LogHelper
 import com.ramitsuri.podcasts.utils.getEpisodeDeepLinkIntent
 import com.ramitsuri.podcasts.widget.AppWidget.Companion.updateWidget
@@ -50,8 +51,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
@@ -68,14 +71,17 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
     private val cache by inject<Cache>()
     private val episodesRepository by inject<EpisodesRepository>()
     private val sessionHistoryRepository by inject<SessionHistoryRepository>()
-    private val settings by inject<Settings>()
     private val playbackCoordinator by inject<PlaybackCoordinator>()
+    private val playbackStateHolder by inject<PlaybackStateHolder>()
+    private val playProgressTracker by inject<PlayProgressTracker>()
+    private val longLivingScope by inject<CoroutineScope>()
     private val clock: Clock by inject<Clock>()
 
     private var mediaSession: MediaSession? = null
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val currentlyPlayingEpisode = MutableStateFlow<Episode?>(null)
+    private val activeEpisode = MutableStateFlow<Episode?>(null)
     private val onMediaEndedRunning = AtomicBoolean(false)
+    private var playedEpisodeId: String? = null
 
     // Keep foreground alive during next-episode handoff, otherwise Media3 drops it in the brief
     // gap before preparing the next item and crashes on Android 12+ when locked
@@ -92,6 +98,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                 fromBeginning: Boolean,
             ) {
                 val player = mediaSession?.player ?: return
+                playedEpisodeId = null
                 player.setMediaItemForEpisode(
                     episode = episode,
                     context = this@PodcastMediaSessionService,
@@ -166,27 +173,26 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                 .setCustomLayout(customLayout)
                 .build()
 
+        playbackStateHolder.updatePlayingState(PlayingState.NOT_PLAYING)
+
+        // Setting activeEpisode sooner so that it's available for session tracking later
         launchSuspend {
-            settings.setPlayingState(PlayingState.NOT_PLAYING)
-        }
-        // Setting currentlyPlayingEpisode sooner so that it's available for session tracking later
-        launchSuspend {
-            episodesRepository.getCurrentEpisode().collectLatest { currentEpisode ->
-                currentlyPlayingEpisode.update { currentEpisode }
-            }
+            playbackStateHolder.state
+                .map { it.activeEpisode }
+                .distinctUntilChanged()
+                .collectLatest { currentEpisode ->
+                    activeEpisode.update { currentEpisode }
+                }
         }
 
         launchSuspend {
-            combine(
-                episodesRepository.getCurrentEpisode(),
-                settings.getPlayingStateFlow(),
-            ) { episode, playingState ->
-                if (episode == null) {
-                    return@combine null
+            playbackStateHolder.state
+                .map { state ->
+                    state.activeEpisode?.let { episode ->
+                        episode to (state.playingState == PlayingState.PLAYING)
+                    }
                 }
-                val playing = playingState == PlayingState.PLAYING
-                episode to playing
-            }
+                .distinctUntilChanged()
                 .filterNotNull()
                 .collect { (episode, playing) ->
                     LogHelper.d(TAG, "Updating session activity - episode: ${episode.title}, playing: $playing")
@@ -222,76 +228,117 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
 
     private fun startListeningForUpdates() {
         launchSuspend {
-            currentlyPlayingEpisode.collectLatest { currentEpisode ->
-                val player = mediaSession?.player
-                if (currentEpisode != null &&
-                    player?.duration != null &&
-                    player.currentMediaItem?.mediaId == currentEpisode.id
-                ) {
-                    val duration = player.duration
-                    // Set episode's duration to what the player is reporting
-                    if (duration != C.TIME_UNSET && currentEpisode.duration?.toLong() != (duration / 1000)) {
-                        episodesRepository.updateDuration(currentEpisode.id, (duration / 1000).toInt())
+            playbackStateHolder.state
+                .map { it.activeEpisode }
+                .distinctUntilChangedBy { it?.id to it?.duration }
+                .collectLatest { currentEpisode ->
+                    val player = mediaSession?.player ?: return@collectLatest
+                    if (currentEpisode != null) {
+                        syncEpisodeDuration(currentEpisode, player)
                     }
                 }
-                while (true) {
-                    if (player != null && player.isPlaying &&
-                        currentEpisode != null && !currentEpisode.isCompleted &&
-                        player.currentMediaItem?.mediaId == currentEpisode.id
-                    ) {
-                        val progressInSeconds = player.currentPosition.div(1000)
-                        if (progressInSeconds != 0L) {
-                            episodesRepository.updatePlayProgress(currentEpisode.id, progressInSeconds.toInt())
+        }
+        launchSuspend {
+            playbackStateHolder.state
+                .map { state ->
+                    val episode = state.activeEpisode
+                    val isOutputtingAudio =
+                        state.playingState == PlayingState.PLAYING &&
+                            episode != null &&
+                            !episode.isCompleted
+                    if (isOutputtingAudio) episode.id else null
+                }
+                .distinctUntilChanged()
+                .collectLatest { activeEpisodeId ->
+                    if (activeEpisodeId == null) return@collectLatest
+                    val player = mediaSession?.player ?: return@collectLatest
+                    if (player.currentMediaItem?.mediaId == activeEpisodeId) {
+                        playProgressTracker.onPlaybackStarted(
+                            episodeId = activeEpisodeId,
+                            positionMs = player.currentPosition,
+                        )
+                    }
+                    while (true) {
+                        delay(1.seconds)
+                        val currentPlayer = mediaSession?.player
+                        if (currentPlayer != null &&
+                            currentPlayer.isPlaying &&
+                            currentPlayer.currentMediaItem?.mediaId == activeEpisodeId
+                        ) {
+                            playProgressTracker.onProgressTick(
+                                episodeId = activeEpisodeId,
+                                positionMs = currentPlayer.currentPosition,
+                            )
                         }
                     }
-                    delay(1.seconds)
                 }
-            }
         }
         launchSuspend {
-            settings.getTrimSilenceFlow().collectLatest { trimSilence ->
-                val player = mediaSession?.player as? ExoPlayer
-                player?.skipSilenceEnabled = trimSilence
-            }
+            playbackStateHolder.state
+                .map { it.trimSilence }
+                .distinctUntilChanged()
+                .collectLatest { trimSilence ->
+                    val player = mediaSession?.player as? ExoPlayer
+                    player?.skipSilenceEnabled = trimSilence
+                }
         }
         launchSuspend {
-            settings.getPlaybackSpeedFlow().collectLatest { speed ->
-                val session = mediaSession
-                if (session != null) {
-                    val player = session.player
-                    player.setPlaybackSpeed(speed)
-                    insertSpeedChangeActionJob?.cancel()
-                    insertSpeedChangeActionJob =
-                        coroutineScope.launch {
-                            val playerSpeed = player.playbackParameters.speed
-                            val isPlaying = player.isPlaying
-                            withContext(Dispatchers.IO) {
-                                delay(500)
-                                sessionHistoryRepository.speedChange(
-                                    isPlaying,
-                                    session.id,
-                                    playerSpeed,
-                                )
+            playbackStateHolder.state
+                .map { it.playbackSpeed }
+                .distinctUntilChanged()
+                .collectLatest { speed ->
+                    val session = mediaSession
+                    if (session != null) {
+                        val player = session.player
+                        player.setPlaybackSpeed(speed)
+                        insertSpeedChangeActionJob?.cancel()
+                        insertSpeedChangeActionJob =
+                            coroutineScope.launch {
+                                val playerSpeed = player.playbackParameters.speed
+                                val isPlaying = player.isPlaying
+                                withContext(Dispatchers.IO) {
+                                    delay(500)
+                                    sessionHistoryRepository.speedChange(
+                                        isPlaying,
+                                        session.id,
+                                        playerSpeed,
+                                    )
+                                }
                             }
-                        }
+                    }
                 }
-            }
         }
         launchSuspend {
             var job: Job? = null
-            settings.getSleepTimerFlow().collectLatest { sleepTimer ->
-                job?.cancel()
-                job =
-                    coroutineScope {
-                        launch {
-                            if (sleepTimer is SleepTimer.Custom) {
-                                delay(sleepTimer.time.minus(clock.now()))
-                                mediaSession?.player?.pause()
-                                settings.setSleepTimer(SleepTimer.None)
+            playbackStateHolder.state
+                .map { it.sleepTimer }
+                .distinctUntilChanged()
+                .collectLatest { sleepTimer ->
+                    job?.cancel()
+                    job =
+                        coroutineScope {
+                            launch {
+                                if (sleepTimer is SleepTimer.Custom) {
+                                    delay(sleepTimer.time.minus(clock.now()))
+                                    mediaSession?.player?.pause()
+                                    playbackStateHolder.setSleepTimer(SleepTimer.None)
+                                }
                             }
                         }
-                    }
-            }
+                }
+        }
+    }
+
+    private suspend fun syncEpisodeDuration(
+        episode: Episode,
+        player: Player,
+    ) {
+        if (player.currentMediaItem?.mediaId != episode.id) {
+            return
+        }
+        val duration = player.duration
+        if (duration != C.TIME_UNSET && episode.duration?.toLong() != (duration / MS_PER_SECOND)) {
+            episodesRepository.updateDuration(episode.id, (duration / MS_PER_SECOND).toInt())
         }
     }
 
@@ -305,8 +352,18 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
         insertStartActionJob?.cancel()
         insertStopActionJob?.cancel()
         mediaSession?.player?.let { player ->
+            val mediaId = player.currentMediaItem?.mediaId
+            val positionMs = player.currentPosition.coerceAtLeast(0L)
+            val shouldFlush =
+                mediaId != null &&
+                    player.playbackState != Player.STATE_IDLE &&
+                    player.playbackState != Player.STATE_ENDED
+            playedEpisodeId = null
             player.pause()
             player.stop()
+            if (shouldFlush && mediaId != null) {
+                flushPosition(mediaId, positionMs)
+            }
         }
         stopSelf()
     }
@@ -363,12 +420,14 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             return coroutineScope.future {
-                val currentEpisode = currentlyPlayingEpisode.value
+                val currentEpisode = activeEpisode.value
                 if (currentEpisode != null) {
-                    val startingPosition = currentEpisode.progressInSeconds.times(1000).toLong()
+                    val startingPosition = currentEpisode.progressInSeconds.times(MS_PER_SECOND)
                     MediaSession.MediaItemsWithStartPosition(
                         listOf(
-                            currentEpisode.asMediaItem(artworkUriOverride = currentEpisode.cachedArtworkUri(this@PodcastMediaSessionService)),
+                            currentEpisode.asMediaItem(
+                                artworkUriOverride = currentEpisode.cachedArtworkUri(this@PodcastMediaSessionService),
+                            ),
                         ),
                         C.INDEX_UNSET,
                         startingPosition,
@@ -386,13 +445,11 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
         ): Boolean {
             val keyEvent = intent.extras?.getParcelable<KeyEvent>(Intent.EXTRA_KEY_EVENT)
             if (keyEvent?.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                val currentPosition = session.player.currentPosition
-                session.player.seekTo(currentPosition + 30_000)
+                seekRelative(session.player, SKIP_DURATION_MS)
                 return true
             }
             if (keyEvent?.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                val currentPosition = session.player.currentPosition
-                session.player.seekTo(currentPosition - 10_000)
+                seekRelative(session.player, -REPLAY_DURATION_MS)
                 return true
             }
             return super.onMediaButtonEvent(session, controllerInfo, intent)
@@ -405,12 +462,10 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == ACTION_SKIP_30) {
-                val currentPosition = session.player.currentPosition
-                session.player.seekTo(currentPosition + 30_000)
+                seekRelative(session.player, SKIP_DURATION_MS)
             }
             if (customCommand.customAction == ACTION_REPLAY_10) {
-                val currentPosition = session.player.currentPosition
-                session.player.seekTo(currentPosition - 10_000)
+                seekRelative(session.player, -REPLAY_DURATION_MS)
             }
             if (customCommand.customAction == ACTION_STOP_PLAYBACK) {
                 stopPlaybackAndService()
@@ -420,6 +475,16 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
+    }
+
+    private fun seekRelative(
+        player: Player,
+        deltaMs: Long,
+    ) {
+        val duration = player.duration
+        val maxPosition = if (duration != C.TIME_UNSET && duration > 0) duration else Long.MAX_VALUE
+        val targetMs = (player.currentPosition + deltaMs).coerceIn(0L, maxPosition)
+        player.seekTo(targetMs)
     }
 
     private fun scheduleSessionHistoryAction(
@@ -435,7 +500,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             coroutineScope.launch(Dispatchers.IO) {
                 delay(SESSION_HISTORY_DEBOUNCE_MS)
                 val episode =
-                    currentlyPlayingEpisode.value?.takeIf { it.id == mediaId }
+                    activeEpisode.value?.takeIf { it.id == mediaId }
                         ?: episodesRepository.getEpisode(mediaId)
                 if (episode == null) {
                     LogHelper.v(TAG, "Session history action skipped, episode is null")
@@ -473,18 +538,42 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                     Player.EVENT_IS_PLAYING_CHANGED,
                 )
             ) {
+                val previousState = playbackStateHolder.state.value.playingState
                 val state =
                     PlayingState.fromPlayerState(
                         isBuffering = player.playbackState == STATE_BUFFERING,
                         playWhenReady = player.playWhenReady,
                         isPlaying = player.isPlaying,
                     )
-                settings.setPlayingState(state)
+                val mediaId = player.currentMediaItem?.mediaId
+                if (state == PlayingState.PLAYING && mediaId != null) {
+                    playedEpisodeId = mediaId
+                }
+                playbackStateHolder.updatePlayingState(state)
+                if (previousState.isPlaying &&
+                    state == PlayingState.NOT_PLAYING &&
+                    mediaId != null &&
+                    playedEpisodeId == mediaId &&
+                    player.playbackState != Player.STATE_ENDED &&
+                    player.playbackState != Player.STATE_IDLE
+                ) {
+                    flushPosition(mediaId, player.currentPosition.coerceAtLeast(0L))
+                }
                 when {
                     player.playbackState == Player.STATE_ENDED -> Unit
                     state == PlayingState.PLAYING -> scheduleSessionHistoryAction(mediaSession, isStart = true)
                     state == PlayingState.NOT_PLAYING -> scheduleSessionHistoryAction(mediaSession, isStart = false)
                     state == PlayingState.LOADING -> insertStopActionJob?.cancel()
+                }
+            }
+            if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
+                player.playbackState == Player.STATE_READY
+            ) {
+                val currentEpisode = activeEpisode.value
+                if (currentEpisode != null) {
+                    launchSuspend {
+                        syncEpisodeDuration(currentEpisode, player)
+                    }
                 }
             }
             if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
@@ -494,17 +583,56 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             }
         }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) {
+                return
+            }
+            val mediaId = mediaSession?.player?.currentMediaItem?.mediaId ?: return
+            val positionMs = newPosition.positionMs.coerceAtLeast(0L)
+            playbackStateHolder.updatePosition(positionMs)
+            longLivingScope.launch {
+                val episode =
+                    activeEpisode.value?.takeIf { it.id == mediaId }
+                        ?: episodesRepository.getEpisode(mediaId)
+                if (episode?.isCompleted == true) {
+                    episodesRepository.markNotPlayed(mediaId, (positionMs / MS_PER_SECOND).toInt())
+                    playProgressTracker.recordPersisted(mediaId, positionMs)
+                } else {
+                    playProgressTracker.flush(mediaId, positionMs)
+                }
+            }
+        }
+
         override fun onPlayWhenReadyChanged(
             playWhenReady: Boolean,
             reason: Int,
         ) {
             if (!playWhenReady) return
-            val episode = currentlyPlayingEpisode.value ?: return
+            val episode = activeEpisode.value ?: return
             if (episode.isCompleted || mediaSession?.player?.playbackState == Player.STATE_ENDED) {
                 mediaSession?.player?.seekTo(0L)
                 launchSuspend {
                     episodesRepository.markNotPlayed(episode.id)
+                    playProgressTracker.reset(episode.id)
                 }
+            }
+        }
+    }
+
+    private fun flushPosition(
+        mediaId: String,
+        positionMs: Long,
+    ) {
+        longLivingScope.launch {
+            val episode =
+                activeEpisode.value?.takeIf { it.id == mediaId }
+                    ?: episodesRepository.getEpisode(mediaId)
+            if (episode != null && !episode.isCompleted) {
+                playProgressTracker.flush(mediaId, positionMs)
             }
         }
     }
@@ -514,6 +642,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             LogHelper.d(TAG, "onMediaEnded already running")
             return
         }
+        playedEpisodeId = null
         isTransitioningToNextEpisode.set(true)
         launchSuspend {
             try {
@@ -521,7 +650,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                 val player = session?.player
                 val mediaId = player?.currentMediaItem?.mediaId
                 val currentEpisode =
-                    currentlyPlayingEpisode.value?.takeIf { mediaId == null || it.id == mediaId }
+                    activeEpisode.value?.takeIf { mediaId == null || it.id == mediaId }
                         ?: mediaId?.let { episodesRepository.getEpisode(it) }
 
                 if (session != null && player != null && currentEpisode != null) {
@@ -566,5 +695,8 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
         const val ACTION_STOP_PLAYBACK = "com.ramitsuri.podcasts.session_command.stop_playback"
         private const val ACTION_SAVE_TO_FAVORITES = "com.ramitsuri.podcasts.session_command.save_to_favorites"
         private const val SESSION_HISTORY_DEBOUNCE_MS = 500L
+        private const val MS_PER_SECOND = 1_000L
+        private const val SKIP_DURATION_MS = 30_000L
+        private const val REPLAY_DURATION_MS = 10_000L
     }
 }

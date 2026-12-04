@@ -33,7 +33,7 @@ class PlaybackCoordinatorTest : BaseTest() {
                 )
             insertEpisodes(completedEpisode)
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.play(completedEpisode)
 
             val activeEpisode = repository.getCurrentEpisode().firstOrNull()
@@ -63,7 +63,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             insertEpisodes(completedEpisode)
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.playActiveEpisode()
 
             val activeEpisode = repository.getCurrentEpisode().firstOrNull()
@@ -92,7 +92,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             insertEpisodes(inProgressEpisode)
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.playActiveEpisode()
 
             val activeEpisode = repository.getCurrentEpisode().firstOrNull()
@@ -119,7 +119,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e2")
 
-            val coordinator = PlaybackCoordinator(repository, settings, defaultTarget)
+            val coordinator = createCoordinator(defaultTarget)
             coordinator.onEpisodeCompleted(completedEpisodeId = "e2", target = serviceTarget)
 
             assertTrue(repository.getEpisode("e2")!!.isCompleted)
@@ -146,7 +146,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.onEpisodeCompleted(completedEpisodeId = "e1", target = target)
 
             assertTrue(repository.getEpisode("e1")!!.isCompleted)
@@ -172,7 +172,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.onEpisodeCompleted(completedEpisodeId = "e1", target = target)
 
             assertTrue(repository.getEpisode("e1")!!.isCompleted)
@@ -193,7 +193,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.onEpisodeCompleted(completedEpisodeId = "e1", target = target)
 
             assertTrue(repository.getEpisode("e1")!!.isCompleted)
@@ -214,7 +214,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e2")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.onEpisodeCompleted(completedEpisodeId = "e2", target = target)
 
             assertTrue(repository.getEpisode("e2")!!.isCompleted)
@@ -235,7 +235,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.markPlayed("e1")
 
             assertTrue(repository.getEpisode("e1")!!.isCompleted)
@@ -262,7 +262,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.markPlayed("e1")
 
             assertTrue(repository.getEpisode("e1")!!.isCompleted)
@@ -284,7 +284,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.markPlayed("e1")
 
             assertTrue(repository.getEpisode("e1")!!.isCompleted)
@@ -305,7 +305,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             )
             repository.setCurrentlyPlayingEpisodeId("e1")
 
-            val coordinator = PlaybackCoordinator(repository, settings, target)
+            val coordinator = createCoordinator(target)
             coordinator.markPlayed("e2")
 
             assertFalse(repository.getEpisode("e1")!!.isCompleted)
@@ -313,6 +313,16 @@ class PlaybackCoordinatorTest : BaseTest() {
             assertEquals("e1", repository.getCurrentEpisode().firstOrNull()?.id)
             assertEquals(emptyList(), target.calls)
         }
+
+    private fun createCoordinator(target: PlaybackTarget): PlaybackCoordinator {
+        return PlaybackCoordinator(
+            episodesRepository = get(),
+            settings = get(),
+            playbackStateHolder = get(),
+            playProgressTracker = get(),
+            defaultTarget = target,
+        )
+    }
 
     private suspend fun insertEpisodes(vararg episodes: Episode) {
         val podcasts =

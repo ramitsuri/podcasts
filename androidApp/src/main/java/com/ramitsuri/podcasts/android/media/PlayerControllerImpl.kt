@@ -12,16 +12,20 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.player.ControllerCommandQueue
+import com.ramitsuri.podcasts.player.PlayProgressTracker
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.utils.LogHelper
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class PlayerControllerImpl(
     context: Context,
     private val episodesRepository: EpisodesRepository,
+    private val playbackStateHolder: PlaybackStateHolder,
+    private val playProgressTracker: PlayProgressTracker,
 ) : PlayerController {
     private val appContext = context.applicationContext
     private val commandQueue = ControllerCommandQueue<MediaController>()
@@ -99,58 +103,62 @@ class PlayerControllerImpl(
     }
 
     private suspend fun seek(type: SeekType) {
-        val controller = commandQueue.awaitTargetOrNull()
-        if (controller == null) {
-            LogHelper.v(TAG, "Seek requested but MediaController failed to connect")
-            return
-        }
-        if (!controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-            LogHelper.d(TAG, "Seek requested but not allowed")
-            return
-        }
-        val episode = getCurrentEpisode()
+        val episode = playbackStateHolder.state.value.activeEpisode ?: getCurrentEpisode()
         if (episode == null) {
             LogHelper.v(TAG, "Seek requested but episode is null")
             return
         }
-        if (episode.isCompleted) {
-            episodesRepository.markNotPlayed(episode.id)
+        val controller = commandQueue.awaitTargetOrNull()
+        val loadedController =
+            controller?.takeIf {
+                it.currentMediaItem?.mediaId == episode.id &&
+                    it.playbackState != Player.STATE_IDLE
+            }
+
+        if (loadedController != null && !loadedController.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+            LogHelper.d(TAG, "Seek requested but not allowed")
+            return
         }
 
-        val newPlayProgress =
+        val maxMs = durationMs(loadedController, episode) ?: Long.MAX_VALUE
+        val targetMs =
             when (type) {
                 is SeekType.Absolute -> {
-                    episode.progressInSeconds.seconds + type.to
+                    val basePositionMs =
+                        loadedController?.currentPosition?.coerceAtLeast(0L)
+                            ?: playbackStateHolder.positionMs.value
+                    (basePositionMs + type.to.inWholeMilliseconds).coerceIn(0L, maxMs)
                 }
 
                 is SeekType.Percent -> {
-                    val duration = episode.duration?.seconds
-                    if (duration == null) {
+                    val totalDurationMs = durationMs(loadedController, episode)
+                    if (totalDurationMs == null) {
                         LogHelper.v(TAG, "Seek requested but no duration")
                         return
                     }
-                    duration.times(type.percent.toDouble())
+                    (totalDurationMs * type.percent.toDouble()).toLong().coerceIn(0L, maxMs)
                 }
             }
-                .inWholeSeconds
-                .coerceIn(0, maxSeekSeconds(controller, episode))
-        episodesRepository.updatePlayProgress(episode.id, newPlayProgress.toInt())
-        controller.seekTo(newPlayProgress * MS_PER_SECOND)
+
+        if (episode.isCompleted) {
+            episodesRepository.markNotPlayed(episode.id, (targetMs / MS_PER_SECOND).toInt())
+            playProgressTracker.recordPersisted(episode.id, targetMs)
+        } else {
+            playProgressTracker.flush(episode.id, targetMs)
+        }
+        loadedController?.seekTo(targetMs)
     }
 
-    private fun maxSeekSeconds(
-        controller: MediaController,
+    private fun durationMs(
+        loadedController: MediaController?,
         episode: Episode,
-    ): Long {
-        val controllerDurationSeconds =
-            controller.duration
-                .takeIf { it != C.TIME_UNSET && it > 0 }
-                ?.div(MS_PER_SECOND)
-        val episodeDurationSeconds = episode.duration?.toLong()?.takeIf { it > 0 }
-        return controllerDurationSeconds ?: episodeDurationSeconds ?: Long.MAX_VALUE
+    ): Long? {
+        val controllerDurationMs = loadedController?.duration?.takeIf { it != C.TIME_UNSET && it > 0 }
+        val episodeDurationMs = episode.duration?.toLong()?.takeIf { it > 0 }?.times(MS_PER_SECOND)
+        return controllerDurationMs ?: episodeDurationMs
     }
 
-    private suspend fun getCurrentEpisode() = episodesRepository.getCurrentEpisode().first()
+    private suspend fun getCurrentEpisode() = episodesRepository.getCurrentEpisode().firstOrNull()
 
     private sealed interface SeekType {
         data class Absolute(val to: Duration) : SeekType

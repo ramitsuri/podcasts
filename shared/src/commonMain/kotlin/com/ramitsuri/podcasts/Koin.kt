@@ -22,7 +22,9 @@ import com.ramitsuri.podcasts.network.api.interfaces.CategoriesApi
 import com.ramitsuri.podcasts.network.api.interfaces.EpisodesApi
 import com.ramitsuri.podcasts.network.api.interfaces.PodcastsApi
 import com.ramitsuri.podcasts.network.provideHttpClient
+import com.ramitsuri.podcasts.player.PlayProgressTracker
 import com.ramitsuri.podcasts.player.PlaybackCoordinator
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.BackupRestoreRepository
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
@@ -128,6 +130,7 @@ private val coreModule =
                 backupRestoreDao = get(),
                 json = get(),
                 keyValueStore = get(),
+                playbackStateHolder = get(),
             )
         }
 
@@ -205,10 +208,28 @@ private val coreModule =
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         }
 
+        single<PlaybackStateHolder> {
+            PlaybackStateHolder(
+                episodesRepository = get(),
+                settings = get(),
+                coroutineScope = get(),
+            )
+        }
+
+        single<PlayProgressTracker> {
+            PlayProgressTracker(
+                episodesRepository = get(),
+                playbackStateHolder = get(),
+                clock = get(),
+            )
+        }
+
         single<PlaybackCoordinator> {
             PlaybackCoordinator(
                 episodesRepository = get(),
                 settings = get(),
+                playbackStateHolder = get(),
+                playProgressTracker = get(),
                 defaultTarget = get<PlayerController>(),
             )
         }

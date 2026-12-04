@@ -21,6 +21,8 @@ import com.ramitsuri.podcasts.android.utils.AndroidLanguageHelper
 import com.ramitsuri.podcasts.android.utils.EpisodeFetchWorker
 import com.ramitsuri.podcasts.download.EpisodeDownloader
 import com.ramitsuri.podcasts.initKoin
+import com.ramitsuri.podcasts.player.PlayProgressTracker
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
@@ -117,6 +119,8 @@ class MainApplication : Application(), ImageLoaderFactory, KoinComponent {
                     PlayerControllerImpl(
                         context = get<Application>(),
                         episodesRepository = get<EpisodesRepository>(),
+                        playbackStateHolder = get<PlaybackStateHolder>(),
+                        playProgressTracker = get<PlayProgressTracker>(),
                     )
                 }
 

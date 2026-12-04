@@ -344,9 +344,11 @@ class EpisodesRepository internal constructor(
         removeFromQueue(id)
     }
 
-    suspend fun markNotPlayed(id: String) {
-        updateCompletedAt(id, null)
-        updatePlayProgress(id, 0)
+    suspend fun markNotPlayed(
+        id: String,
+        playProgressInSeconds: Int = 0,
+    ) {
+        episodesDao.markNotPlayed(id, playProgressInSeconds)
     }
 
     fun getCurrentEpisode(): Flow<Episode?> {

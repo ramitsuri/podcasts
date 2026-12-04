@@ -3,6 +3,7 @@ package com.ramitsuri.podcasts.repositories
 import com.ramitsuri.podcasts.database.dao.interfaces.BackupRestoreDao
 import com.ramitsuri.podcasts.model.BackupData
 import com.ramitsuri.podcasts.model.fromMap
+import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.settings.Key
 import com.ramitsuri.podcasts.settings.KeyValueStore
 import io.ktor.utils.io.core.toByteArray
@@ -13,6 +14,7 @@ class BackupRestoreRepository internal constructor(
     private val backupRestoreDao: BackupRestoreDao,
     private val json: Json,
     private val keyValueStore: KeyValueStore,
+    private val playbackStateHolder: PlaybackStateHolder,
 ) {
     suspend fun getBackupData(): ByteArray {
         val dbData = backupRestoreDao.getData()
@@ -58,5 +60,6 @@ class BackupRestoreRepository internal constructor(
                     }
                 }
             }
+            playbackStateHolder.refresh()
         }
 }

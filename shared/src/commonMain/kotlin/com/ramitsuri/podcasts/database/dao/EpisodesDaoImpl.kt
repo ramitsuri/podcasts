@@ -298,6 +298,18 @@ internal class EpisodesDaoImpl(
         }
     }
 
+    override suspend fun markNotPlayed(
+        id: String,
+        playProgressInSeconds: Int,
+    ) {
+        withContext(ioDispatcher) {
+            episodeAdditionalInfoEntityQueries.transaction {
+                episodeAdditionalInfoEntityQueries.updateCompletedAt(id = id, completedAt = null)
+                episodeAdditionalInfoEntityQueries.updatePlayProgress(id = id, playProgress = playProgressInSeconds)
+            }
+        }
+    }
+
     override suspend fun updateDuration(
         id: String,
         duration: Int,

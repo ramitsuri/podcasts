@@ -14,6 +14,7 @@ data class PlayerViewState(
     val isCasting: Boolean = false,
     val trimSilence: Boolean = false,
     val tempPlayProgress: Float? = null,
+    val positionMs: Long? = null,
 ) {
     val episodeId
         get() = episode?.id
@@ -33,12 +34,18 @@ data class PlayerViewState(
     val isFavorite
         get() = episode?.isFavorite ?: false
 
+    private val effectivePositionMs: Long
+        get() = (positionMs ?: (episode?.progressInSeconds?.toLong() ?: 0L) * MS_PER_SECOND).coerceAtLeast(0L)
+
+    private val effectivePositionSeconds: Long
+        get() = effectivePositionMs / MS_PER_SECOND
+
     val playedDuration
         get() =
             if (episode?.isCompleted == true) {
                 totalDuration ?: Duration.ZERO
             } else {
-                episode?.progressInSeconds?.seconds ?: Duration.ZERO
+                effectivePositionSeconds.seconds
             }
 
     val remainingDuration
@@ -46,7 +53,9 @@ data class PlayerViewState(
             if (episode?.isCompleted == true) {
                 Duration.ZERO
             } else {
-                episode?.remainingDuration
+                episode?.duration?.let { duration ->
+                    (duration.toLong() - effectivePositionSeconds).coerceAtLeast(0L).seconds
+                }
             }
 
     val progress
@@ -55,13 +64,11 @@ data class PlayerViewState(
                 ?: if (episode?.isCompleted == true) {
                     1f
                 } else {
-                    val durationForProgress = (episode?.duration?.toFloat() ?: 1f).coerceAtLeast(1f)
-                    episode
-                        ?.progressInSeconds
-                        ?.toFloat()
-                        ?.div(durationForProgress)
-                        ?.coerceIn(0f, 1f)
-                        ?: 0f
+                    val durationMs = (episode?.duration?.toFloat() ?: 1f).coerceAtLeast(1f) * MS_PER_SECOND
+                    effectivePositionMs
+                        .toFloat()
+                        .div(durationMs)
+                        .coerceIn(0f, 1f)
                 }
 
     val hasEverBeenPlayed
@@ -69,4 +76,8 @@ data class PlayerViewState(
 
     val totalDuration
         get() = episode?.duration?.seconds
+
+    companion object {
+        private const val MS_PER_SECOND = 1_000L
+    }
 }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.sync.withLock
 class PlaybackCoordinator internal constructor(
     private val episodesRepository: EpisodesRepository,
     private val settings: Settings,
+    private val playbackStateHolder: PlaybackStateHolder,
+    private val playProgressTracker: PlayProgressTracker,
     private val defaultTarget: PlaybackTarget,
 ) {
     private val mutex = Mutex()
@@ -41,11 +43,12 @@ class PlaybackCoordinator internal constructor(
     suspend fun markPlayed(episodeId: String) {
         mutex.withLock {
             val activeEpisode = episodesRepository.getCurrentEpisode().firstOrNull()
-            val isPlaying = settings.getPlayingStateFlow().first().isPlaying
+            val isPlaying = playbackStateHolder.state.value.playingState.isPlaying
             if (activeEpisode?.id == episodeId && isPlaying) {
                 completeAndAdvance(episode = activeEpisode, target = defaultTarget)
             } else {
                 episodesRepository.markPlayed(episodeId)
+                playProgressTracker.reset(episodeId)
             }
         }
     }
@@ -73,6 +76,8 @@ class PlaybackCoordinator internal constructor(
         episodesRepository.setCurrentlyPlayingEpisodeId(episode.id)
         if (episode.isCompleted) {
             episodesRepository.markNotPlayed(episode.id)
+            playProgressTracker.reset(episode.id)
+            playbackStateHolder.updatePosition(0L)
         }
         target.play(episode, fromBeginning = episode.isCompleted)
     }
@@ -86,9 +91,10 @@ class PlaybackCoordinator internal constructor(
         val queue = episodesRepository.getQueue()
 
         episodesRepository.markPlayed(episode.id)
+        playProgressTracker.reset(episode.id)
 
         if (sleepTimer is SleepTimer.EndOfEpisode) {
-            settings.setSleepTimer(SleepTimer.None)
+            playbackStateHolder.setSleepTimer(SleepTimer.None)
             target.stop()
             return
         }

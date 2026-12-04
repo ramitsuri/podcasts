@@ -115,6 +115,11 @@ internal interface EpisodesDao {
         completedAt: Instant?,
     )
 
+    suspend fun markNotPlayed(
+        id: String,
+        playProgressInSeconds: Int,
+    )
+
     suspend fun updateDuration(
         id: String,
         duration: Int,
