@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+data class PlaybackResumption(
+    val episode: Episode,
+    val startPositionMs: Long,
+)
+
 class PlaybackCoordinator internal constructor(
     private val episodesRepository: EpisodesRepository,
     private val settings: Settings,
@@ -35,6 +40,16 @@ class PlaybackCoordinator internal constructor(
             }
         }
     }
+
+    suspend fun preparePlaybackResumption(): PlaybackResumption? =
+        mutex.withLock {
+            val episode = episodesRepository.getCurrentEpisode().firstOrNull() ?: return@withLock null
+            val resolvedEpisode = resetIfCompleted(episode)
+            PlaybackResumption(
+                episode = resolvedEpisode,
+                startPositionMs = resolvedEpisode.progressInSeconds.coerceAtLeast(0) * MS_PER_SECOND,
+            )
+        }
 
     fun pause() {
         defaultTarget.pause()
@@ -74,12 +89,22 @@ class PlaybackCoordinator internal constructor(
         target: PlaybackTarget,
     ) {
         episodesRepository.setCurrentlyPlayingEpisodeId(episode.id)
-        if (episode.isCompleted) {
-            episodesRepository.markNotPlayed(episode.id)
-            playProgressTracker.reset(episode.id)
-            playbackStateHolder.updatePosition(0L)
+        val fromBeginning = episode.isCompleted
+        val playableEpisode = resetIfCompleted(episode)
+        target.play(playableEpisode, fromBeginning = fromBeginning)
+    }
+
+    private suspend fun resetIfCompleted(episode: Episode): Episode {
+        if (!episode.isCompleted) {
+            return episode
         }
-        target.play(episode, fromBeginning = episode.isCompleted)
+        episodesRepository.markNotPlayed(episode.id)
+        playProgressTracker.reset(episode.id)
+        playbackStateHolder.updatePosition(0L)
+        return episode.copy(
+            completedAt = null,
+            progressInSeconds = Episode.PLAY_PROGRESS_MIN,
+        )
     }
 
     private suspend fun completeAndAdvance(
@@ -131,5 +156,6 @@ class PlaybackCoordinator internal constructor(
 
     companion object {
         private const val TAG = "PlaybackCoordinator"
+        private const val MS_PER_SECOND = 1_000L
     }
 }

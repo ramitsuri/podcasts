@@ -102,6 +102,17 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             emitError = playbackStateHolder::emitError,
         )
 
+    private val playbackResumptionHandler =
+        PlaybackResumptionHandler(
+            prepareResumption = playbackCoordinator::preparePlaybackResumption,
+            onEpisodeResolved = { episode -> activeEpisode.update { episode } },
+            buildMediaItem = { episode ->
+                episode.asMediaItem(
+                    artworkUriOverride = episode.cachedArtworkUri(this@PodcastMediaSessionService),
+                )
+            },
+        )
+
     private val servicePlaybackTarget =
         object : PlaybackTarget {
             override fun play(
@@ -426,21 +437,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             return coroutineScope.future {
-                val currentEpisode = activeEpisode.value
-                if (currentEpisode != null) {
-                    val startingPosition = currentEpisode.progressInSeconds.times(MS_PER_SECOND)
-                    MediaSession.MediaItemsWithStartPosition(
-                        listOf(
-                            currentEpisode.asMediaItem(
-                                artworkUriOverride = currentEpisode.cachedArtworkUri(this@PodcastMediaSessionService),
-                            ),
-                        ),
-                        C.INDEX_UNSET,
-                        startingPosition,
-                    )
-                } else {
-                    throw UnsupportedOperationException()
-                }
+                playbackResumptionHandler.onPlaybackResumption()
             }
         }
 

@@ -8,13 +8,17 @@ import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -309,6 +313,88 @@ class PlaybackCoordinatorTest : BaseTest() {
             assertTrue(repository.getEpisode("e2")!!.isCompleted)
             assertEquals("e1", repository.getCurrentEpisode().firstOrNull()?.id)
             assertEquals(emptyList(), target.calls)
+        }
+
+    @Test
+    fun preparePlaybackResumptionResolvesPersistedActiveEpisodeAtSavedProgressWhenHolderIsCold() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val settings = get<Settings>()
+            val inProgressEpisode =
+                episode(id = "e1", podcastId = 1).copy(
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = IN_PROGRESS_SECONDS,
+                    completedAt = null,
+                )
+            insertEpisodes(inProgressEpisode)
+            repository.setCurrentlyPlayingEpisodeId("e1")
+
+            val coldHolder =
+                PlaybackStateHolder(
+                    episodesRepository = repository,
+                    settings = settings,
+                    coroutineScope = CoroutineScope(StandardTestDispatcher()),
+                )
+            assertNull(coldHolder.state.value.activeEpisode)
+
+            val coordinator =
+                PlaybackCoordinator(
+                    episodesRepository = repository,
+                    settings = settings,
+                    playbackStateHolder = coldHolder,
+                    playProgressTracker = get(),
+                    defaultTarget = RecordingPlaybackTarget(),
+                )
+
+            val resumption = coordinator.preparePlaybackResumption()
+
+            assertNotNull(resumption)
+            assertEquals("e1", resumption.episode.id)
+            assertEquals(IN_PROGRESS_SECONDS * 1_000L, resumption.startPositionMs)
+            assertFalse(resumption.episode.isCompleted)
+        }
+
+    @Test
+    fun preparePlaybackResumptionMarksCompletedActiveEpisodeNotPlayedAndStartsFromZero() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val holder = get<PlaybackStateHolder>()
+            val completedEpisode =
+                episode(id = "e1", podcastId = 1).copy(
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = DURATION_SECONDS,
+                    completedAt = Instant.fromEpochSeconds(COMPLETED_EPOCH_SECONDS),
+                )
+            insertEpisodes(completedEpisode)
+            repository.setCurrentlyPlayingEpisodeId("e1")
+            holder.updatePosition(DURATION_SECONDS * 1_000L)
+
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+            val resumption = coordinator.preparePlaybackResumption()
+
+            assertNotNull(resumption)
+            assertEquals("e1", resumption.episode.id)
+            assertEquals(0L, resumption.startPositionMs)
+            assertFalse(resumption.episode.isCompleted)
+            assertEquals(0, resumption.episode.progressInSeconds)
+            assertEquals(0L, holder.positionMs.value)
+
+            val persistedEpisode = repository.getCurrentEpisode().firstOrNull()
+            assertNotNull(persistedEpisode)
+            assertFalse(persistedEpisode.isCompleted)
+            assertEquals(0, persistedEpisode.progressInSeconds)
+        }
+
+    @Test
+    fun preparePlaybackResumptionReturnsNullWhenNoActiveEpisodeExists() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+
+            assertNull(coordinator.preparePlaybackResumption())
+
+            repository.setCurrentlyPlayingEpisodeId("missing-episode")
+            assertNull(coordinator.preparePlaybackResumption())
         }
 
     private fun createCoordinator(target: PlaybackTarget): PlaybackCoordinator {
