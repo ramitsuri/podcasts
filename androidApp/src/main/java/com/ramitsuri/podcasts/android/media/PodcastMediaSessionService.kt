@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.core.content.IntentCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -113,9 +114,28 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
         PlaybackResumptionHandler(
             prepareResumption = playbackCoordinator::preparePlaybackResumption,
             onEpisodeResolved = { episode -> activeEpisode.update { episode } },
-            buildMediaItem = { episode ->
-                episode.asMediaItem(
-                    artworkUriOverride = episode.cachedArtworkUri(this@PodcastMediaSessionService),
+            buildMediaItem = ::buildEpisodeMediaItem,
+        )
+
+    private val externalPlaybackHandler =
+        ExternalPlaybackHandler(
+            getEpisode = episodesRepository::getEpisode,
+            prepareExternalPlay = playbackCoordinator::prepareEpisodeForExternalPlay,
+            flushOutgoingProgress = playProgressTracker::flush,
+            clearPlayedEpisodeId = { playedEpisodeId = null },
+            onEpisodePrepared = { episode -> activeEpisode.update { episode } },
+            buildMediaItem = ::buildEpisodeMediaItem,
+            getPlayerSnapshot = {
+                val player = exoPlayer
+                val currentMediaId = player?.currentMediaItem?.mediaId
+                val isPlaying =
+                    player != null &&
+                        (player.isPlaying || playbackStateHolder.state.value.playingState.isPlaying)
+                PlayerSnapshot(
+                    currentMediaId = currentMediaId,
+                    playbackState = player?.playbackState ?: Player.STATE_IDLE,
+                    currentPositionMs = player?.currentPosition ?: 0L,
+                    isPlaying = isPlaying,
                 )
             },
         )
@@ -196,9 +216,16 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
         exoPlayer = player
         packageValidator = PackageValidator(this, isDebug = BuildConfig.DEBUG)
         browseHandler = MediaLibraryBrowseHandler(this, episodesRepository)
+        val forwardingPlayer =
+            EpisodeGuardForwardingPlayer(
+                player = player,
+                isEpisodeCompleted = { mediaId ->
+                    activeEpisode.value?.takeIf { it.id == mediaId }?.isCompleted == true
+                },
+            )
 
         mediaSession =
-            MediaLibrarySession.Builder(this, player, MediaLibrarySessionCallback())
+            MediaLibrarySession.Builder(this, forwardingPlayer, MediaLibrarySessionCallback())
                 .setId(UUID.randomUUID().toString())
                 .setBitmapLoader(CoilMediaBitmapLoader(this, coroutineScope))
                 .setCustomLayout(customLayout)
@@ -466,6 +493,30 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
                 )
             }
 
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            coroutineScope.future {
+                externalPlaybackHandler.onSetMediaItems(
+                    mediaItems = mediaItems,
+                    startIndex = startIndex,
+                    startPositionMs = startPositionMs,
+                )
+            }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> =
+            coroutineScope.future {
+                externalPlaybackHandler.onAddMediaItems(mediaItems).toMutableList()
+            }
+
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -480,16 +531,15 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
             controllerInfo: MediaSession.ControllerInfo,
             intent: Intent,
         ): Boolean {
-            val keyEvent = intent.extras?.getParcelable<KeyEvent>(Intent.EXTRA_KEY_EVENT)
-            if (keyEvent?.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                seekRelative(session.player, SKIP_DURATION_MS)
-                return true
-            }
-            if (keyEvent?.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                seekRelative(session.player, -REPLAY_DURATION_MS)
-                return true
-            }
-            return super.onMediaButtonEvent(session, controllerInfo, intent)
+            val keyEvent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+            val handled =
+                keyEvent != null &&
+                    MediaButtonEventHandler.handleKeyEvent(
+                        action = keyEvent.action,
+                        keyCode = keyEvent.keyCode,
+                        player = session.player,
+                    )
+            return handled || super.onMediaButtonEvent(session, controllerInfo, intent)
         }
 
         override fun onCustomCommand(
@@ -499,10 +549,10 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == ACTION_SKIP_30) {
-                seekRelative(session.player, SKIP_DURATION_MS)
+                session.player.seekRelative(SEEK_SKIP_DURATION_MS)
             }
             if (customCommand.customAction == ACTION_REPLAY_10) {
-                seekRelative(session.player, -REPLAY_DURATION_MS)
+                session.player.seekRelative(-SEEK_REPLAY_DURATION_MS)
             }
             if (customCommand.customAction == ACTION_STOP_PLAYBACK) {
                 stopPlaybackAndService()
@@ -514,15 +564,10 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
         }
     }
 
-    private fun seekRelative(
-        player: Player,
-        deltaMs: Long,
-    ) {
-        val duration = player.duration
-        val maxPosition = if (duration != C.TIME_UNSET && duration > 0) duration else Long.MAX_VALUE
-        val targetMs = (player.currentPosition + deltaMs).coerceIn(0L, maxPosition)
-        player.seekTo(targetMs)
-    }
+    private fun buildEpisodeMediaItem(episode: Episode): MediaItem =
+        episode.asMediaItem(
+            artworkUriOverride = episode.cachedArtworkUri(this@PodcastMediaSessionService),
+        )
 
     private fun scheduleSessionHistoryAction(
         session: MediaSession?,
@@ -748,7 +793,5 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
         private const val ACTION_SAVE_TO_FAVORITES = "com.ramitsuri.podcasts.session_command.save_to_favorites"
         private const val SESSION_HISTORY_DEBOUNCE_MS = 500L
         private const val MS_PER_SECOND = 1_000L
-        private const val SKIP_DURATION_MS = 30_000L
-        private const val REPLAY_DURATION_MS = 10_000L
     }
 }

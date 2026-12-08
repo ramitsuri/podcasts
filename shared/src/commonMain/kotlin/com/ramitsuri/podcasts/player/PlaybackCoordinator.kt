@@ -15,6 +15,11 @@ data class PlaybackResumption(
     val startPositionMs: Long,
 )
 
+data class ExternalPlayPreparation(
+    val episode: Episode,
+    val wasCompleted: Boolean,
+)
+
 class PlaybackCoordinator internal constructor(
     private val episodesRepository: EpisodesRepository,
     private val settings: Settings,
@@ -48,6 +53,21 @@ class PlaybackCoordinator internal constructor(
             PlaybackResumption(
                 episode = resolvedEpisode,
                 startPositionMs = resolvedEpisode.progressInSeconds.coerceAtLeast(0) * MS_PER_SECOND,
+            )
+        }
+
+    suspend fun prepareEpisodeForExternalPlay(episodeId: String): ExternalPlayPreparation? =
+        mutex.withLock {
+            val episode = episodesRepository.getEpisode(episodeId) ?: return@withLock null
+            if (episode.enclosureUrl.isBlank()) {
+                return@withLock null
+            }
+            episodesRepository.setCurrentlyPlayingEpisodeId(episode.id)
+            val wasCompleted = episode.isCompleted
+            val resolvedEpisode = resetIfCompleted(episode)
+            ExternalPlayPreparation(
+                episode = resolvedEpisode,
+                wasCompleted = wasCompleted,
             )
         }
 

@@ -397,6 +397,80 @@ class PlaybackCoordinatorTest : BaseTest() {
             assertNull(coordinator.preparePlaybackResumption())
         }
 
+    @Test
+    fun prepareEpisodeForExternalPlayUpdatesActiveEpisodeWithoutCallingTarget() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val target = RecordingPlaybackTarget()
+            val inProgressEpisode =
+                episode(id = "e1", podcastId = 1).copy(
+                    enclosureUrl = "https://example.com/e1.mp3",
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = IN_PROGRESS_SECONDS,
+                    completedAt = null,
+                )
+            insertEpisodes(inProgressEpisode)
+
+            val coordinator = createCoordinator(target)
+            val prepared = coordinator.prepareEpisodeForExternalPlay("e1")
+
+            assertNotNull(prepared)
+            assertEquals("e1", prepared.episode.id)
+            assertFalse(prepared.wasCompleted)
+            assertEquals(IN_PROGRESS_SECONDS, prepared.episode.progressInSeconds)
+            assertEquals("e1", repository.getCurrentEpisode().firstOrNull()?.id)
+            assertEquals(emptyList(), target.calls)
+        }
+
+    @Test
+    fun prepareEpisodeForExternalPlayResetsCompletedEpisodeAndReportsWasCompleted() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val holder = get<PlaybackStateHolder>()
+            val target = RecordingPlaybackTarget()
+            val completedEpisode =
+                episode(id = "e1", podcastId = 1).copy(
+                    enclosureUrl = "https://example.com/e1.mp3",
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = DURATION_SECONDS,
+                    completedAt = Instant.fromEpochSeconds(COMPLETED_EPOCH_SECONDS),
+                )
+            insertEpisodes(completedEpisode)
+            holder.updatePosition(DURATION_SECONDS * 1_000L)
+
+            val coordinator = createCoordinator(target)
+            val prepared = coordinator.prepareEpisodeForExternalPlay("e1")
+
+            assertNotNull(prepared)
+            assertTrue(prepared.wasCompleted)
+            assertFalse(prepared.episode.isCompleted)
+            assertEquals(0, prepared.episode.progressInSeconds)
+            assertEquals(0L, holder.positionMs.value)
+            val persisted = repository.getCurrentEpisode().firstOrNull()
+            assertEquals("e1", persisted?.id)
+            assertFalse(persisted!!.isCompleted)
+            assertEquals(0, persisted.progressInSeconds)
+            assertEquals(emptyList(), target.calls)
+        }
+
+    @Test
+    fun prepareEpisodeForExternalPlayReturnsNullWithoutMutatingActiveIdWhenMissingOrBlankUrl() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val target = RecordingPlaybackTarget()
+            val existing = episode(id = "e1", podcastId = 1).copy(enclosureUrl = "https://example.com/e1.mp3")
+            val blankUrlEpisode = episode(id = "e-blank", podcastId = 1).copy(enclosureUrl = "   ")
+            insertEpisodes(existing, blankUrlEpisode)
+            repository.setCurrentlyPlayingEpisodeId("e1")
+
+            val coordinator = createCoordinator(target)
+
+            assertNull(coordinator.prepareEpisodeForExternalPlay("missing"))
+            assertNull(coordinator.prepareEpisodeForExternalPlay("e-blank"))
+            assertEquals("e1", repository.getCurrentEpisode().firstOrNull()?.id)
+            assertEquals(emptyList(), target.calls)
+        }
+
     private fun createCoordinator(target: PlaybackTarget): PlaybackCoordinator {
         return PlaybackCoordinator(
             episodesRepository = get(),
