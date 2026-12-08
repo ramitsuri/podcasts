@@ -26,6 +26,7 @@ internal object BrowseIds {
     const val TAB_QUEUE = "tab:queue"
     const val TAB_HOME = "tab:home"
     const val TAB_SUBSCRIPTIONS = "tab:subscriptions"
+    const val TAB_DOWNLOADS = "tab:downloads"
     const val PODCAST_PREFIX = "podcast:"
 
     fun podcast(id: Long): String = "$PODCAST_PREFIX$id"
@@ -88,6 +89,8 @@ internal interface BrowseDataSource {
         page: Long,
         showCompleted: Boolean,
     ): List<Episode>
+
+    suspend fun getDownloadedUncompletedEpisodes(): List<Episode>
 }
 
 internal class RepositoryBrowseDataSource(
@@ -121,6 +124,9 @@ internal class RepositoryBrowseDataSource(
             showCompleted = showCompleted,
             searchTerm = "",
         )
+
+    override suspend fun getDownloadedUncompletedEpisodes(): List<Episode> =
+        episodesRepository.getDownloadedUncompleted()
 }
 
 internal interface BrowseMediaAdapter {
@@ -247,6 +253,7 @@ internal class MediaLibraryBrowseHandler(
     private val queueTabTitle: String,
     private val homeTabTitle: String,
     private val subscriptionsTabTitle: String,
+    private val downloadsTabTitle: String,
 ) {
     constructor(
         context: Context,
@@ -259,6 +266,7 @@ internal class MediaLibraryBrowseHandler(
         queueTabTitle = context.getString(R.string.library_queue),
         homeTabTitle = context.getString(R.string.nav_home),
         subscriptionsTabTitle = context.getString(R.string.subscriptions),
+        downloadsTabTitle = context.getString(R.string.library_downloads),
     )
 
     fun getLibraryRoot(params: LibraryParams?): BrowseItemResult =
@@ -275,6 +283,7 @@ internal class MediaLibraryBrowseHandler(
             mediaId == BrowseIds.TAB_QUEUE -> BrowseItemResult.Item(item = buildQueueTabItem())
             mediaId == BrowseIds.TAB_HOME -> BrowseItemResult.Item(item = buildHomeTabItem())
             mediaId == BrowseIds.TAB_SUBSCRIPTIONS -> BrowseItemResult.Item(item = buildSubscriptionsTabItem())
+            mediaId == BrowseIds.TAB_DOWNLOADS -> BrowseItemResult.Item(item = buildDownloadsTabItem())
             mediaId.startsWith(BrowseIds.PODCAST_PREFIX) ->
                 getSubscribedPodcast(mediaId)
                     ?.let { BrowseItemResult.Item(item = mediaAdapter.buildPodcastItem(it)) }
@@ -297,7 +306,12 @@ internal class MediaLibraryBrowseHandler(
         return when (parentId) {
             BrowseIds.ROOT ->
                 paginate(
-                    listOf(buildQueueTabItem(), buildHomeTabItem(), buildSubscriptionsTabItem()),
+                    listOf(
+                        buildQueueTabItem(),
+                        buildHomeTabItem(),
+                        buildSubscriptionsTabItem(),
+                        buildDownloadsTabItem(),
+                    ),
                     page,
                     pageSize,
                     params,
@@ -331,6 +345,13 @@ internal class MediaLibraryBrowseHandler(
                         .map(mediaAdapter::buildPodcastItem)
                 paginate(podcasts, page, pageSize, params)
             }
+            BrowseIds.TAB_DOWNLOADS ->
+                paginate(
+                    dataSource.getDownloadedUncompletedEpisodes().map(mediaAdapter::buildPlayableEpisodeItem),
+                    page,
+                    pageSize,
+                    params,
+                )
             else -> {
                 if (parentId.startsWith(BrowseIds.PODCAST_PREFIX)) {
                     val podcast =
@@ -396,6 +417,13 @@ internal class MediaLibraryBrowseHandler(
             title = subscriptionsTabTitle,
             iconResId = R.drawable.ic_auto_tab_subscriptions,
             browsableContentStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+        )
+
+    private fun buildDownloadsTabItem(): MediaItem =
+        mediaAdapter.buildBrowsableItem(
+            mediaId = BrowseIds.TAB_DOWNLOADS,
+            title = downloadsTabTitle,
+            iconResId = R.drawable.ic_auto_tab_downloads,
         )
 
     private fun paginate(

@@ -78,6 +78,12 @@ SELECT * FROM dbEpisode
 WHERE downloadStatus == :status
 ORDER BY downloadedAt DESC;
 
+getDownloadedUncompletedEpisodes:
+SELECT * FROM dbEpisode
+WHERE downloadStatus == "downloaded"
+AND completedAt IS NULL
+ORDER BY downloadedAt DESC;
+
 getFavoriteEpisodes:
 SELECT * FROM dbEpisode
 WHERE isFavorite == 1;

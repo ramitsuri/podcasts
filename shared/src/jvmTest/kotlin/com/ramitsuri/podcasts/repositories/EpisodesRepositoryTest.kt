@@ -225,6 +225,60 @@ class EpisodesRepositoryTest : BaseTest() {
             assertEquals(listOf("ep-50", "ep-completed"), ascWithCompleted.filter { it.datePublished == 50L }.map { it.id }.sorted())
         }
 
+    @Test
+    fun testGetDownloadedUncompletedFiltersCompletedAndInProgressAndOrdersByDownloadedAtDesc(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            insert(
+                id = "downloaded-older",
+                downloadStatus = DownloadStatus.DOWNLOADED,
+                downloadedAt = Instant.fromEpochSeconds(100),
+            )
+            insert(
+                id = "downloaded-newest",
+                downloadStatus = DownloadStatus.DOWNLOADED,
+                downloadedAt = Instant.fromEpochSeconds(300),
+            )
+            insert(
+                id = "downloaded-middle",
+                downloadStatus = DownloadStatus.DOWNLOADED,
+                downloadedAt = Instant.fromEpochSeconds(200),
+            )
+            insert(
+                id = "downloaded-completed",
+                downloadStatus = DownloadStatus.DOWNLOADED,
+                downloadedAt = Instant.fromEpochSeconds(400),
+                completedAt = Instant.fromEpochSeconds(500),
+            )
+            insert(
+                id = "downloading",
+                downloadStatus = DownloadStatus.DOWNLOADING,
+                downloadedAt = Instant.fromEpochSeconds(450),
+            )
+            insert(
+                id = "queued",
+                downloadStatus = DownloadStatus.QUEUED,
+                downloadedAt = Instant.fromEpochSeconds(460),
+            )
+            insert(
+                id = "paused",
+                downloadStatus = DownloadStatus.PAUSED,
+                downloadedAt = Instant.fromEpochSeconds(470),
+            )
+            insert(
+                id = "not-downloaded",
+                downloadStatus = DownloadStatus.NOT_DOWNLOADED,
+                downloadedAt = Instant.fromEpochSeconds(480),
+            )
+
+            val result = repository.getDownloadedUncompleted()
+
+            assertEquals(
+                listOf("downloaded-newest", "downloaded-middle", "downloaded-older"),
+                result.map { it.id },
+            )
+        }
+
     private suspend fun swapQueuePositions(
         id1: String,
         id2: String,
@@ -254,6 +308,8 @@ class EpisodesRepositoryTest : BaseTest() {
         queuePosition: Int = 0,
         datePublished: Long = 0,
         completedAt: Instant? = null,
+        downloadStatus: DownloadStatus = DownloadStatus.PAUSED,
+        downloadedAt: Instant? = null,
     ) {
         get<PodcastsDao>().insert(
             listOf(
@@ -302,10 +358,10 @@ class EpisodesRepositoryTest : BaseTest() {
                     episode = null,
                     season = null,
                     progressInSeconds = 0,
-                    downloadStatus = DownloadStatus.PAUSED,
+                    downloadStatus = downloadStatus,
                     downloadProgress = 0.0,
                     downloadBlocked = false,
-                    downloadedAt = null,
+                    downloadedAt = downloadedAt,
                     queuePosition = queuePosition,
                     completedAt = completedAt,
                     isFavorite = false,

@@ -35,7 +35,7 @@ class MediaLibraryBrowseHandlerTest {
         }
 
     @Test
-    fun `getChildren on root exposes Queue, Home, and Subscriptions tabs with icons and grid style`() =
+    fun `getChildren on root exposes Queue, Home, Subscriptions, and Downloads tabs with icons and grid style`() =
         runTest {
             val adapter = RecordingBrowseMediaAdapter()
             val handler = createHandler(adapter = adapter)
@@ -51,11 +51,16 @@ class MediaLibraryBrowseHandlerTest {
                 )
 
             assertEquals(
-                listOf(BrowseIds.TAB_QUEUE, BrowseIds.TAB_HOME, BrowseIds.TAB_SUBSCRIPTIONS),
+                listOf(
+                    BrowseIds.TAB_QUEUE,
+                    BrowseIds.TAB_HOME,
+                    BrowseIds.TAB_SUBSCRIPTIONS,
+                    BrowseIds.TAB_DOWNLOADS,
+                ),
                 result.items.map { it.mediaId },
             )
             assertEquals(
-                listOf("Queue", "Home", "Subscriptions"),
+                listOf("Queue", "Home", "Subscriptions", "Downloads"),
                 result.items.map { it.mediaMetadata.title },
             )
             result.items.forEach { tab ->
@@ -68,6 +73,7 @@ class MediaLibraryBrowseHandlerTest {
                 R.drawable.ic_auto_tab_subscriptions,
                 adapter.iconResIdsByMediaId[BrowseIds.TAB_SUBSCRIPTIONS],
             )
+            assertEquals(R.drawable.ic_auto_tab_downloads, adapter.iconResIdsByMediaId[BrowseIds.TAB_DOWNLOADS])
             assertEquals(
                 MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
                 adapter.browsableStylesByMediaId[BrowseIds.TAB_SUBSCRIPTIONS],
@@ -395,6 +401,43 @@ class MediaLibraryBrowseHandlerTest {
             }
         }
 
+    @Test
+    fun `getItem resolves downloads tab as browsable and getChildren returns paginated downloaded episodes`() =
+        runTest {
+            val dl1 = episode(id = "dl-1", title = "Newest Download")
+            val dl2 = episode(id = "dl-2", title = "Second Download")
+            val dl3 = episode(id = "dl-3", title = "Oldest Download")
+            val handler = createHandler(downloadedEpisodes = listOf(dl1, dl2, dl3))
+
+            val downloadsItem = assertIs<BrowseItemResult.Item>(handler.getItem(BrowseIds.TAB_DOWNLOADS))
+            assertEquals(BrowseIds.TAB_DOWNLOADS, downloadsItem.item.mediaId)
+            assertEquals("Downloads", downloadsItem.item.mediaMetadata.title)
+            assertEquals(true, downloadsItem.item.mediaMetadata.isBrowsable)
+            assertEquals(false, downloadsItem.item.mediaMetadata.isPlayable)
+
+            val page0 =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren(BrowseIds.TAB_DOWNLOADS, page = 0, pageSize = 2, params = null),
+                )
+            assertEquals(listOf("dl-1", "dl-2"), page0.items.map { it.mediaId })
+            page0.items.forEach { item ->
+                assertEquals(false, item.mediaMetadata.isBrowsable)
+                assertEquals(true, item.mediaMetadata.isPlayable)
+            }
+
+            val page1 =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren(BrowseIds.TAB_DOWNLOADS, page = 1, pageSize = 2, params = null),
+                )
+            assertEquals(listOf("dl-3"), page1.items.map { it.mediaId })
+
+            val page2 =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren(BrowseIds.TAB_DOWNLOADS, page = 2, pageSize = 2, params = null),
+                )
+            assertTrue(page2.items.isEmpty())
+        }
+
     private fun createHandler(
         queue: List<Episode> = emptyList(),
         episodesById: Map<String, Episode> = queue.associateBy { it.id },
@@ -402,6 +445,7 @@ class MediaLibraryBrowseHandlerTest {
         podcastsById: Map<Long, Podcast> = subscribedPodcasts.associateBy { it.id },
         homeEpisodesProvider: (List<Long>, Long, Boolean) -> List<Episode> = { _, _, _ -> emptyList() },
         podcastEpisodesProvider: (Long, EpisodeSortOrder, Long, Boolean) -> List<Episode> = { _, _, _, _ -> emptyList() },
+        downloadedEpisodes: List<Episode> = emptyList(),
         adapter: BrowseMediaAdapter = RecordingBrowseMediaAdapter(),
     ): MediaLibraryBrowseHandler {
         val dataSource =
@@ -426,6 +470,8 @@ class MediaLibraryBrowseHandlerTest {
                     page: Long,
                     showCompleted: Boolean,
                 ): List<Episode> = podcastEpisodesProvider(podcastId, sortOrder, page, showCompleted)
+
+                override suspend fun getDownloadedUncompletedEpisodes(): List<Episode> = downloadedEpisodes
             }
         return MediaLibraryBrowseHandler(
             dataSource = dataSource,
@@ -434,6 +480,7 @@ class MediaLibraryBrowseHandlerTest {
             queueTabTitle = "Queue",
             homeTabTitle = "Home",
             subscriptionsTabTitle = "Subscriptions",
+            downloadsTabTitle = "Downloads",
         )
     }
 
