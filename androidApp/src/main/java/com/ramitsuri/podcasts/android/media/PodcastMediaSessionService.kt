@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Player.STATE_BUFFERING
@@ -20,15 +21,18 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.ConnectionResult
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.ramitsuri.podcasts.android.BuildConfig
 import com.ramitsuri.podcasts.android.R
+import com.ramitsuri.podcasts.android.media.MediaSessionConnectionPolicy.toConnectionResult
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
@@ -67,7 +71,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(UnstableApi::class)
-class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
+class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
     private val cache by inject<Cache>()
     private val httpDataSourceFactory by inject<DefaultHttpDataSource.Factory>()
     private val episodesRepository by inject<EpisodesRepository>()
@@ -78,7 +82,10 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
     private val longLivingScope by inject<CoroutineScope>()
     private val clock: Clock by inject<Clock>()
 
-    private var mediaSession: MediaSession? = null
+    private var exoPlayer: ExoPlayer? = null
+    private var mediaSession: MediaLibrarySession? = null
+    private lateinit var packageValidator: PackageValidator
+    private lateinit var browseHandler: MediaLibraryBrowseHandler
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val activeEpisode = MutableStateFlow<Episode?>(null)
     private val onMediaEndedRunning = AtomicBoolean(false)
@@ -186,11 +193,13 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build()
+        exoPlayer = player
+        packageValidator = PackageValidator(this, isDebug = BuildConfig.DEBUG)
+        browseHandler = MediaLibraryBrowseHandler(this, episodesRepository)
 
         mediaSession =
-            MediaSession.Builder(this, player)
+            MediaLibrarySession.Builder(this, player, MediaLibrarySessionCallback())
                 .setId(UUID.randomUUID().toString())
-                .setCallback(MediaSessionCallback())
                 .setBitmapLoader(CoilMediaBitmapLoader(this, coroutineScope))
                 .setCustomLayout(customLayout)
                 .build()
@@ -295,8 +304,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
                 .map { it.trimSilence }
                 .distinctUntilChanged()
                 .collectLatest { trimSilence ->
-                    val player = mediaSession?.player as? ExoPlayer
-                    player?.skipSilenceEnabled = trimSilence
+                    exoPlayer?.skipSilenceEnabled = trimSilence
                 }
         }
         launchSuspend {
@@ -360,8 +368,7 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
     }
 
     private fun attachPlayerListener() {
-        val player = mediaSession?.player as? ExoPlayer
-        player?.addListener(PlayerListener())
+        exoPlayer?.addListener(PlayerListener())
     }
 
     private fun stopPlaybackAndService() {
@@ -396,41 +403,68 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
     override fun onDestroy() {
         LogHelper.d(TAG, "onDestroy")
         mediaSession?.run {
-            player.release()
             release()
             mediaSession = null
         }
+        exoPlayer?.release()
+        exoPlayer = null
         coroutineScope.cancel()
         super.onDestroy()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
-    private inner class MediaSessionCallback : MediaSession.Callback {
+    private inner class MediaLibrarySessionCallback : MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ConnectionResult {
-            val sessionCommands =
-                SessionCommands.Builder()
-                    .add(SessionCommand(ACTION_REPLAY_10, Bundle.EMPTY))
-                    .add(SessionCommand(ACTION_SKIP_30, Bundle.EMPTY))
-                    .add(SessionCommand(ACTION_STOP_PLAYBACK, Bundle.EMPTY))
-                    // .add(SessionCommand(ACTION_SAVE_TO_FAVORITES, Bundle.EMPTY))
-                    .build()
-            val playerCommands =
-                ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-                    .remove(Player.COMMAND_SEEK_TO_PREVIOUS)
-                    .remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .remove(Player.COMMAND_SEEK_TO_NEXT)
-                    .remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .build()
-
-            return ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(sessionCommands)
-                .setAvailablePlayerCommands(playerCommands)
-                .build()
+            val isTrusted =
+                MediaSessionConnectionPolicy.isTrustedCaller(
+                    isMediaNotificationController = session.isMediaNotificationController(controller),
+                    packageName = controller.packageName,
+                    uid = controller.uid,
+                    packageValidator = packageValidator,
+                )
+            return MediaSessionConnectionPolicy.resolve(isTrusted).toConnectionResult(session)
         }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(
+                browseHandler.toLibraryItemResult(browseHandler.getLibraryRoot(params)),
+            )
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            coroutineScope.future {
+                browseHandler.toLibraryItemResult(browseHandler.getItem(mediaId))
+            }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            coroutineScope.future {
+                browseHandler.toLibraryItemListResult(
+                    browseHandler.getChildren(
+                        parentId = parentId,
+                        page = page,
+                        pageSize = pageSize,
+                        params = params,
+                    ),
+                )
+            }
 
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
@@ -708,8 +742,8 @@ class PodcastMediaSessionService : MediaSessionService(), KoinComponent {
 
     companion object {
         private const val TAG = "MediaSessionService"
-        private const val ACTION_REPLAY_10 = "com.ramitsuri.podcasts.session_command.replay_10"
-        private const val ACTION_SKIP_30 = "com.ramitsuri.podcasts.session_command.skip_30"
+        const val ACTION_REPLAY_10 = "com.ramitsuri.podcasts.session_command.replay_10"
+        const val ACTION_SKIP_30 = "com.ramitsuri.podcasts.session_command.skip_30"
         const val ACTION_STOP_PLAYBACK = "com.ramitsuri.podcasts.session_command.stop_playback"
         private const val ACTION_SAVE_TO_FAVORITES = "com.ramitsuri.podcasts.session_command.save_to_favorites"
         private const val SESSION_HISTORY_DEBOUNCE_MS = 500L

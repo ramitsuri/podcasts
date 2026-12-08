@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<allowed_callers>
+    <caller
+        name="Android Auto"
+        package="com.google.android.projection.gearhead">
+        <signature release="true">fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf</signature>
+        <signature release="true">1ca8dcc0bed3cbd872d2cb791200c0292ca9975768a82d676b8b424fb65b5295</signature>
+        <signature release="false">1975b2f17177bc89a5dff31f9e64a6cae281a53dc1d1d59b1d147fe1c82afa00</signature>
+    </caller>
+    <caller
+        name="Google Assistant"
+        package="com.google.android.googlequicksearchbox">
+        <signature release="true">f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83</signature>
+        <signature release="false">1975b2f17177bc89a5dff31f9e64a6cae281a53dc1d1d59b1d147fe1c82afa00</signature>
+    </caller>
+    <caller
+        name="Wear OS"
+        package="com.google.android.wearable.app">
+        <signature release="true">85cd5973541be6f477d847a0bcc6aa2527684b819cd5968529664cb07157b6fe</signature>
+    </caller>
+    <caller
+        name="Google Play Services"
+        package="com.google.android.gms">
+        <signature release="true">f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83</signature>
+    </caller>
+</allowed_callers>
