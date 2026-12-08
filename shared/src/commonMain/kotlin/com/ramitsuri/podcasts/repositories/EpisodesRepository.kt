@@ -114,6 +114,21 @@ class EpisodesRepository internal constructor(
             }
     }
 
+    suspend fun getEpisodesForPodcasts(
+        podcastIds: List<Long>,
+        page: Long,
+        showCompleted: Boolean,
+    ): List<Episode> {
+        if (podcastIds.isEmpty()) {
+            return emptyList()
+        }
+        return episodesDao
+            .getEpisodesForPodcasts(podcastIds, page, showCompleted)
+            .map { dbEpisode ->
+                Episode(dbEpisode)
+            }
+    }
+
     fun getEpisodeFlow(id: String): Flow<Episode?> {
         return episodesDao
             .getEpisodeFlow(id)

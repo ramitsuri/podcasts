@@ -44,6 +44,7 @@ import com.ramitsuri.podcasts.player.PlaybackCoordinator
 import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlaybackTarget
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.repositories.SessionHistoryRepository
 import com.ramitsuri.podcasts.utils.LogHelper
 import com.ramitsuri.podcasts.utils.getEpisodeDeepLinkIntent
@@ -76,6 +77,7 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
     private val cache by inject<Cache>()
     private val httpDataSourceFactory by inject<DefaultHttpDataSource.Factory>()
     private val episodesRepository by inject<EpisodesRepository>()
+    private val podcastsRepository by inject<PodcastsRepository>()
     private val sessionHistoryRepository by inject<SessionHistoryRepository>()
     private val playbackCoordinator by inject<PlaybackCoordinator>()
     private val playbackStateHolder by inject<PlaybackStateHolder>()
@@ -215,7 +217,7 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
                 .build()
         exoPlayer = player
         packageValidator = PackageValidator(this, isDebug = BuildConfig.DEBUG)
-        browseHandler = MediaLibraryBrowseHandler(this, episodesRepository)
+        browseHandler = MediaLibraryBrowseHandler(this, episodesRepository, podcastsRepository)
         val forwardingPlayer =
             EpisodeGuardForwardingPlayer(
                 player = player,

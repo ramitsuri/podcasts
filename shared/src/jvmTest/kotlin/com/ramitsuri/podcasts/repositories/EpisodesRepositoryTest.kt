@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Instant
 
 class EpisodesRepositoryTest : BaseTest() {
     @Test
@@ -162,6 +163,68 @@ class EpisodesRepositoryTest : BaseTest() {
             )
         }
 
+    @Test
+    fun testGetEpisodesForPodcastsOrdersUncompletedByDateDescAndCapsAt100(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            assertEquals(emptyList(), repository.getEpisodesForPodcasts(emptyList(), page = 1, showCompleted = false))
+
+            // Completed episode should be excluded when showCompleted = false
+            insert(id = "completed", podcastId = 1, datePublished = 9_999L, completedAt = Instant.fromEpochSeconds(100))
+            // Unsubscribed / non-requested podcast episode should be excluded
+            insert(id = "other-podcast", podcastId = 99, datePublished = 9_998L)
+
+            // Insert 105 uncompleted episodes across podcasts 1 and 2
+            for (i in 1..105) {
+                val podcastId = if (i % 2 == 0) 1L else 2L
+                insert(id = "ep-$i", podcastId = podcastId, datePublished = i.toLong())
+            }
+
+            val result = repository.getEpisodesForPodcasts(listOf(1L, 2L), page = 1, showCompleted = false)
+
+            assertEquals(100, result.size)
+            assertEquals((105 downTo 6).map { "ep-$it" }, result.map { it.id })
+        }
+
+    @Test
+    fun testGetEpisodesForPodcastRespectsSortOrderShowCompletedAnd100Cap(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            insert(id = "other-podcast", podcastId = 2, datePublished = 500L)
+            insert(
+                id = "ep-completed",
+                podcastId = 1,
+                datePublished = 50L,
+                completedAt = Instant.fromEpochSeconds(100),
+            )
+            for (i in 1..105) {
+                insert(id = "ep-$i", podcastId = 1, datePublished = i.toLong())
+            }
+
+            val descUncompleted =
+                repository.getEpisodesForPodcast(
+                    podcastId = 1L,
+                    sortOrder = EpisodeSortOrder.DATE_PUBLISHED_DESC,
+                    page = 1L,
+                    showCompleted = false,
+                    searchTerm = "",
+                )
+            assertEquals(100, descUncompleted.size)
+            assertEquals((105 downTo 6).map { "ep-$it" }, descUncompleted.map { it.id })
+
+            val ascWithCompleted =
+                repository.getEpisodesForPodcast(
+                    podcastId = 1L,
+                    sortOrder = EpisodeSortOrder.DATE_PUBLISHED_ASC,
+                    page = 1L,
+                    showCompleted = true,
+                    searchTerm = "",
+                )
+            assertEquals(100, ascWithCompleted.size)
+            assertEquals("ep-1", ascWithCompleted.first().id)
+            assertEquals(listOf("ep-50", "ep-completed"), ascWithCompleted.filter { it.datePublished == 50L }.map { it.id }.sorted())
+        }
+
     private suspend fun swapQueuePositions(
         id1: String,
         id2: String,
@@ -189,6 +252,8 @@ class EpisodesRepositoryTest : BaseTest() {
         id: String,
         podcastId: Long = 1,
         queuePosition: Int = 0,
+        datePublished: Long = 0,
+        completedAt: Instant? = null,
     ) {
         get<PodcastsDao>().insert(
             listOf(
@@ -231,7 +296,7 @@ class EpisodesRepositoryTest : BaseTest() {
                     description = "",
                     link = "",
                     enclosureUrl = "",
-                    datePublished = 0,
+                    datePublished = datePublished,
                     duration = null,
                     explicit = false,
                     episode = null,
@@ -242,7 +307,7 @@ class EpisodesRepositoryTest : BaseTest() {
                     downloadBlocked = false,
                     downloadedAt = null,
                     queuePosition = queuePosition,
-                    completedAt = null,
+                    completedAt = completedAt,
                     isFavorite = false,
                     needsDownload = false,
                 ),

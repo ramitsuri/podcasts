@@ -21,6 +21,12 @@ internal interface EpisodesDao {
         showCompleted: Boolean,
     ): Flow<List<DbEpisode>>
 
+    suspend fun getEpisodesForPodcasts(
+        podcastIds: List<Long>,
+        page: Long,
+        showCompleted: Boolean,
+    ): List<DbEpisode>
+
     fun getEpisodesForPodcastFlow(
         podcastId: Long,
         sortOrder: EpisodeSortOrder,

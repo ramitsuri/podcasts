@@ -57,6 +57,22 @@ internal class EpisodesDaoImpl(
             .mapToList(ioDispatcher)
     }
 
+    override suspend fun getEpisodesForPodcasts(
+        podcastIds: List<Long>,
+        page: Long,
+        showCompleted: Boolean,
+    ): List<DbEpisode> {
+        return withContext(ioDispatcher) {
+            episodeEntityQueries
+                .getEpisodesForPodcasts(
+                    podcastIds = podcastIds,
+                    limit = page.toLimit,
+                    showCompleted = showCompleted.toShowCompletedLong,
+                )
+                .executeAsList()
+        }
+    }
+
     override fun getEpisodesUpdatedFlow(): Flow<Unit> {
         return episodeEntityQueries
             .getUpdated()

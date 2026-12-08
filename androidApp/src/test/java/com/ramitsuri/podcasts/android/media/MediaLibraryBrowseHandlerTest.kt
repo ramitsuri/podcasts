@@ -8,6 +8,8 @@ import androidx.media3.session.SessionError
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.model.DownloadStatus
 import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.model.EpisodeSortOrder
+import com.ramitsuri.podcasts.model.Podcast
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +35,7 @@ class MediaLibraryBrowseHandlerTest {
         }
 
     @Test
-    fun `getChildren on root exposes Queue tab with monochrome queue icon`() =
+    fun `getChildren on root exposes Queue, Home, and Subscriptions tabs with icons and grid style`() =
         runTest {
             val adapter = RecordingBrowseMediaAdapter()
             val handler = createHandler(adapter = adapter)
@@ -48,19 +50,34 @@ class MediaLibraryBrowseHandlerTest {
                     ),
                 )
 
-            assertEquals(1, result.items.size)
-            val queueTab = result.items.first()
-            assertEquals(BrowseIds.TAB_QUEUE, queueTab.mediaId)
-            assertEquals("Queue", queueTab.mediaMetadata.title)
-            assertEquals(true, queueTab.mediaMetadata.isBrowsable)
-            assertEquals(false, queueTab.mediaMetadata.isPlayable)
-            val iconResId = assertNotNull(adapter.iconResIdsByMediaId[BrowseIds.TAB_QUEUE])
-            assertEquals(R.drawable.ic_auto_tab_queue, iconResId)
             assertEquals(
-                "android.resource://com.ramitsuri.podcasts.android.debug/$iconResId",
+                listOf(BrowseIds.TAB_QUEUE, BrowseIds.TAB_HOME, BrowseIds.TAB_SUBSCRIPTIONS),
+                result.items.map { it.mediaId },
+            )
+            assertEquals(
+                listOf("Queue", "Home", "Subscriptions"),
+                result.items.map { it.mediaMetadata.title },
+            )
+            result.items.forEach { tab ->
+                assertEquals(true, tab.mediaMetadata.isBrowsable)
+                assertEquals(false, tab.mediaMetadata.isPlayable)
+            }
+            assertEquals(R.drawable.ic_auto_tab_queue, adapter.iconResIdsByMediaId[BrowseIds.TAB_QUEUE])
+            assertEquals(R.drawable.ic_auto_tab_home, adapter.iconResIdsByMediaId[BrowseIds.TAB_HOME])
+            assertEquals(
+                R.drawable.ic_auto_tab_subscriptions,
+                adapter.iconResIdsByMediaId[BrowseIds.TAB_SUBSCRIPTIONS],
+            )
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                adapter.browsableStylesByMediaId[BrowseIds.TAB_SUBSCRIPTIONS],
+            )
+            val queueIconResId = assertNotNull(adapter.iconResIdsByMediaId[BrowseIds.TAB_QUEUE])
+            assertEquals(
+                "android.resource://com.ramitsuri.podcasts.android.debug/$queueIconResId",
                 AndroidBrowseMediaAdapter.resourceArtworkUriString(
                     packageName = "com.ramitsuri.podcasts.android.debug",
-                    resId = iconResId,
+                    resId = queueIconResId,
                 ),
             )
         }
@@ -191,9 +208,200 @@ class MediaLibraryBrowseHandlerTest {
             assertTrue(page1Unpaginated.items.isEmpty())
         }
 
+    @Test
+    fun `getChildren on home requests page 1 uncompleted episodes for subscribed podcasts only`() =
+        runTest {
+            val recordedQueries = mutableListOf<Triple<List<Long>, Long, Boolean>>()
+            val subscribed1 = podcast(id = 10L, title = "Sub A", subscribed = true)
+            val subscribed2 = podcast(id = 20L, title = "Sub B", subscribed = true)
+            val homeEp1 = episode(id = "home-1", title = "Newest")
+            val homeEp2 = episode(id = "home-2", title = "Older")
+
+            val handler =
+                createHandler(
+                    subscribedPodcasts = listOf(subscribed1, subscribed2),
+                    homeEpisodesProvider = { podcastIds, page, showCompleted ->
+                        recordedQueries.add(Triple(podcastIds, page, showCompleted))
+                        listOf(homeEp1, homeEp2)
+                    },
+                )
+
+            val result =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren(BrowseIds.TAB_HOME, page = 0, pageSize = Int.MAX_VALUE, params = null),
+                )
+
+            assertEquals(listOf(Triple(listOf(10L, 20L), 1L, false)), recordedQueries)
+            assertEquals(listOf("home-1", "home-2"), result.items.map { it.mediaId })
+            result.items.forEach { item ->
+                assertEquals(false, item.mediaMetadata.isBrowsable)
+                assertEquals(true, item.mediaMetadata.isPlayable)
+            }
+
+            val homeItem = assertIs<BrowseItemResult.Item>(handler.getItem(BrowseIds.TAB_HOME))
+            assertEquals(BrowseIds.TAB_HOME, homeItem.item.mediaId)
+            assertEquals(true, homeItem.item.mediaMetadata.isBrowsable)
+            assertEquals(false, homeItem.item.mediaMetadata.isPlayable)
+        }
+
+    @Test
+    fun `getChildren on home returns empty list when no podcasts are subscribed`() =
+        runTest {
+            var queriedEpisodes = false
+            val handler =
+                createHandler(
+                    subscribedPodcasts = emptyList(),
+                    homeEpisodesProvider = { _, _, _ ->
+                        queriedEpisodes = true
+                        emptyList()
+                    },
+                )
+
+            val result =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren(BrowseIds.TAB_HOME, page = 0, pageSize = 10, params = null),
+                )
+
+            assertTrue(result.items.isEmpty())
+            assertEquals(false, queriedEpisodes)
+        }
+
+    @Test
+    fun `getChildren on subscriptions sorts podcasts case-insensitively and exposes browsable podcast items`() =
+        runTest {
+            val adapter = RecordingBrowseMediaAdapter()
+            val p1 = podcast(id = 1L, title = "zebra")
+            val p2 = podcast(id = 2L, title = "Alpha")
+            val p3 = podcast(id = 3L, title = "beta")
+            val p4 = podcast(id = 4L, title = "aardvark")
+            val handler =
+                createHandler(
+                    subscribedPodcasts = listOf(p1, p2, p3, p4),
+                    adapter = adapter,
+                )
+
+            val result =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren(BrowseIds.TAB_SUBSCRIPTIONS, page = 0, pageSize = Int.MAX_VALUE, params = null),
+                )
+
+            assertEquals(
+                listOf("podcast:4", "podcast:2", "podcast:3", "podcast:1"),
+                result.items.map { it.mediaId },
+            )
+            assertEquals(
+                listOf("aardvark", "Alpha", "beta", "zebra"),
+                result.items.map { it.mediaMetadata.title },
+            )
+            result.items.forEach { item ->
+                assertEquals(true, item.mediaMetadata.isBrowsable)
+                assertEquals(false, item.mediaMetadata.isPlayable)
+            }
+
+            val subscriptionsItem = assertIs<BrowseItemResult.Item>(handler.getItem(BrowseIds.TAB_SUBSCRIPTIONS))
+            assertEquals(BrowseIds.TAB_SUBSCRIPTIONS, subscriptionsItem.item.mediaId)
+            assertEquals(true, subscriptionsItem.item.mediaMetadata.isBrowsable)
+            assertEquals(false, subscriptionsItem.item.mediaMetadata.isPlayable)
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                adapter.browsableStylesByMediaId[BrowseIds.TAB_SUBSCRIPTIONS],
+            )
+        }
+
+    @Test
+    fun `getChildren on podcast uses saved sort order and showCompleted setting and getItem resolves browsable podcast`() =
+        runTest {
+            val recordedQueries = mutableListOf<PodcastEpisodeQuery>()
+            val ascShowCompletedPodcast =
+                podcast(
+                    id = 42L,
+                    title = "Asc Podcast",
+                    subscribed = true,
+                    showCompletedEpisodes = true,
+                    episodeSortOrder = EpisodeSortOrder.DATE_PUBLISHED_ASC,
+                )
+            val descHideCompletedPodcast =
+                podcast(
+                    id = 43L,
+                    title = "Desc Podcast",
+                    subscribed = true,
+                    showCompletedEpisodes = false,
+                    episodeSortOrder = EpisodeSortOrder.DATE_PUBLISHED_DESC,
+                )
+            val ep1 = episode(id = "p42-ep1", title = "Ep 1")
+            val ep2 = episode(id = "p43-ep1", title = "Ep 2")
+
+            val handler =
+                createHandler(
+                    podcastsById =
+                        mapOf(
+                            42L to ascShowCompletedPodcast,
+                            43L to descHideCompletedPodcast,
+                        ),
+                    podcastEpisodesProvider = { podcastId, sortOrder, page, showCompleted ->
+                        recordedQueries.add(PodcastEpisodeQuery(podcastId, sortOrder, page, showCompleted))
+                        when (podcastId) {
+                            42L -> listOf(ep1)
+                            43L -> listOf(ep2)
+                            else -> emptyList()
+                        }
+                    },
+                )
+
+            val result42 =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren("podcast:42", page = 0, pageSize = Int.MAX_VALUE, params = null),
+                )
+            assertEquals(listOf("p42-ep1"), result42.items.map { it.mediaId })
+
+            val result43 =
+                assertIs<BrowseChildrenResult.Items>(
+                    handler.getChildren("podcast:43", page = 0, pageSize = Int.MAX_VALUE, params = null),
+                )
+            assertEquals(listOf("p43-ep1"), result43.items.map { it.mediaId })
+
+            assertEquals(
+                listOf(
+                    PodcastEpisodeQuery(42L, EpisodeSortOrder.DATE_PUBLISHED_ASC, 1L, true),
+                    PodcastEpisodeQuery(43L, EpisodeSortOrder.DATE_PUBLISHED_DESC, 1L, false),
+                ),
+                recordedQueries,
+            )
+
+            val podcastItem = assertIs<BrowseItemResult.Item>(handler.getItem("podcast:42"))
+            assertEquals("podcast:42", podcastItem.item.mediaId)
+            assertEquals("Asc Podcast", podcastItem.item.mediaMetadata.title)
+            assertEquals(true, podcastItem.item.mediaMetadata.isBrowsable)
+            assertEquals(false, podcastItem.item.mediaMetadata.isPlayable)
+        }
+
+    @Test
+    fun `getItem and getChildren return ERROR_BAD_VALUE for missing, unsubscribed, or malformed podcast ids`() =
+        runTest {
+            val unsubscribed = podcast(id = 77L, title = "Unsubscribed", subscribed = false)
+            val handler = createHandler(podcastsById = mapOf(77L to unsubscribed))
+
+            listOf("podcast:999", "podcast:77", "podcast:not-a-number", "podcast:").forEach { invalidId ->
+                assertEquals(
+                    SessionError.ERROR_BAD_VALUE,
+                    assertIs<BrowseItemResult.Error>(handler.getItem(invalidId)).errorCode,
+                )
+                assertEquals(
+                    SessionError.ERROR_BAD_VALUE,
+                    assertIs<BrowseChildrenResult.Error>(
+                        handler.getChildren(invalidId, page = 0, pageSize = 10, params = null),
+                    ).errorCode,
+                )
+            }
+        }
+
     private fun createHandler(
         queue: List<Episode> = emptyList(),
         episodesById: Map<String, Episode> = queue.associateBy { it.id },
+        subscribedPodcasts: List<Podcast> = emptyList(),
+        podcastsById: Map<Long, Podcast> = subscribedPodcasts.associateBy { it.id },
+        homeEpisodesProvider: (List<Long>, Long, Boolean) -> List<Episode> = { _, _, _ -> emptyList() },
+        podcastEpisodesProvider: (Long, EpisodeSortOrder, Long, Boolean) -> List<Episode> = { _, _, _, _ -> emptyList() },
         adapter: BrowseMediaAdapter = RecordingBrowseMediaAdapter(),
     ): MediaLibraryBrowseHandler {
         val dataSource =
@@ -201,17 +409,37 @@ class MediaLibraryBrowseHandlerTest {
                 override suspend fun getQueue(): List<Episode> = queue
 
                 override suspend fun getEpisode(id: String): Episode? = episodesById[id]
+
+                override suspend fun getSubscribedPodcasts(): List<Podcast> = subscribedPodcasts
+
+                override suspend fun getPodcast(id: Long): Podcast? = podcastsById[id]
+
+                override suspend fun getEpisodesForPodcasts(
+                    podcastIds: List<Long>,
+                    page: Long,
+                    showCompleted: Boolean,
+                ): List<Episode> = homeEpisodesProvider(podcastIds, page, showCompleted)
+
+                override suspend fun getEpisodesForPodcast(
+                    podcastId: Long,
+                    sortOrder: EpisodeSortOrder,
+                    page: Long,
+                    showCompleted: Boolean,
+                ): List<Episode> = podcastEpisodesProvider(podcastId, sortOrder, page, showCompleted)
             }
         return MediaLibraryBrowseHandler(
             dataSource = dataSource,
             mediaAdapter = adapter,
             rootTitle = "Podcasts",
             queueTabTitle = "Queue",
+            homeTabTitle = "Home",
+            subscriptionsTabTitle = "Subscriptions",
         )
     }
 
     private class RecordingBrowseMediaAdapter : BrowseMediaAdapter {
         val iconResIdsByMediaId = mutableMapOf<String, Int?>()
+        val browsableStylesByMediaId = mutableMapOf<String, Int?>()
 
         override fun buildRootParams(
             requestedParams: LibraryParams?,
@@ -222,8 +450,10 @@ class MediaLibraryBrowseHandlerTest {
             mediaId: String,
             title: String,
             iconResId: Int?,
+            browsableContentStyle: Int?,
         ): MediaItem {
             iconResIdsByMediaId[mediaId] = iconResId
+            browsableStylesByMediaId[mediaId] = browsableContentStyle
             return MediaItem.Builder()
                 .setMediaId(mediaId)
                 .setMediaMetadata(
@@ -236,6 +466,19 @@ class MediaLibraryBrowseHandlerTest {
                 )
                 .build()
         }
+
+        override fun buildPodcastItem(podcast: Podcast): MediaItem =
+            MediaItem.Builder()
+                .setMediaId(BrowseIds.podcast(podcast.id))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(podcast.title)
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST)
+                        .build(),
+                )
+                .build()
 
         override fun buildPlayableEpisodeItem(episode: Episode): MediaItem =
             MediaItem.Builder()
@@ -282,5 +525,42 @@ class MediaLibraryBrowseHandlerTest {
         completedAt = null,
         isFavorite = false,
         needsDownload = false,
+    )
+
+    private fun podcast(
+        id: Long,
+        title: String = "Podcast $id",
+        subscribed: Boolean = true,
+        showCompletedEpisodes: Boolean = false,
+        episodeSortOrder: EpisodeSortOrder = EpisodeSortOrder.DATE_PUBLISHED_DESC,
+    ) = Podcast(
+        id = id,
+        guid = "guid-$id",
+        title = title,
+        description = "",
+        author = "Author",
+        owner = "Owner",
+        url = "https://example.com/$id/feed.xml",
+        link = "https://example.com/$id",
+        image = "https://example.com/$id/image.png",
+        artwork = "https://example.com/$id/art.png",
+        explicit = false,
+        episodeCount = 10,
+        categories = emptyList(),
+        subscribed = subscribed,
+        autoDownloadEpisodes = false,
+        newEpisodeNotifications = false,
+        subscribedDate = null,
+        hasNewEpisodes = false,
+        autoAddToQueue = false,
+        showCompletedEpisodes = showCompletedEpisodes,
+        episodeSortOrder = episodeSortOrder,
+    )
+
+    private data class PodcastEpisodeQuery(
+        val podcastId: Long,
+        val sortOrder: EpisodeSortOrder,
+        val page: Long,
+        val showCompleted: Boolean,
     )
 }
