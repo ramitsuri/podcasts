@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.ramitsuri.podcasts.model.Episode
+import com.ramitsuri.podcasts.utils.normalizeImageUrlOrNull
 
 private const val MS_PER_SECOND = 1_000L
 internal const val SEEK_SKIP_DURATION_MS = 30_000L
@@ -32,13 +33,14 @@ internal fun isEpisodeAlreadyLoaded(
         !isCompleted
 
 fun Episode.asMediaItem(artworkUriOverride: Uri? = null): MediaItem {
+    val fallbackArtworkUri = normalizeImageUrlOrNull(podcastImageUrl)?.toUri()
     val metadata =
         MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(podcastName)
             .setIsBrowsable(false)
             .setIsPlayable(true)
-            .setArtworkUri(artworkUriOverride ?: podcastImageUrl.toUri())
+            .setArtworkUri(artworkUriOverride ?: fallbackArtworkUri)
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
             .build()
     val uri =
@@ -65,7 +67,9 @@ fun Player.setMediaItemForEpisode(
 }
 
 @OptIn(ExperimentalCoilApi::class)
-fun Episode.cachedArtworkUri(context: Context): Uri? =
-    context.imageLoader.diskCache?.openSnapshot(podcastImageUrl)?.use { snapshot ->
+fun Episode.cachedArtworkUri(context: Context): Uri? {
+    val cacheKey = normalizeImageUrlOrNull(podcastImageUrl) ?: return null
+    return context.imageLoader.diskCache?.openSnapshot(cacheKey)?.use { snapshot ->
         snapshot.data.toFile().toUri()
     }
+}

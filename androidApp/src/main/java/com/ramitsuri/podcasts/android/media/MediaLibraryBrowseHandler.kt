@@ -212,9 +212,11 @@ internal class AndroidBrowseMediaAdapter(
     }
 
     override fun buildPodcastItem(podcast: Podcast): MediaItem {
+        val artworkUri = AlbumArtContentProvider.artworkUriString(appContext.packageName, podcast.id).toUri()
         val metadata =
             MediaMetadata.Builder()
                 .setTitle(podcast.title)
+                .setArtworkUri(artworkUri)
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST)

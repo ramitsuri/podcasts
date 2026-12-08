@@ -312,6 +312,13 @@ class MediaLibraryBrowseHandlerTest {
                 MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
                 adapter.browsableStylesByMediaId[BrowseIds.TAB_SUBSCRIPTIONS],
             )
+            assertEquals(
+                "content://com.ramitsuri.podcasts.android.debug.albumart/podcast/4",
+                AlbumArtContentProvider.artworkUriString(
+                    packageName = "com.ramitsuri.podcasts.android.debug",
+                    podcastId = p4.id,
+                ),
+            )
         }
 
     @Test

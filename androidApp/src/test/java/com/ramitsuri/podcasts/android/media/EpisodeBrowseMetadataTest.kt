@@ -26,14 +26,30 @@ class EpisodeBrowseMetadataTest {
     private fun buildMetadata(
         episode: Episode,
         inPodcastFolder: Boolean = false,
+        artworkUri: String? = null,
     ): EpisodeBrowseMetadata =
         EpisodeBrowseMetadata.from(
             episode = episode,
             inPodcastFolder = inPodcastFolder,
+            artworkUri = artworkUri,
             formatMinutes = { minutes, suffix -> formatMinutes(minutes, suffix, templates) },
             leftSuffix = " left",
             completedLabel = "Completed",
         )
+
+    @Test
+    fun `sets content provider artworkUri on browse episode metadata`() {
+        val metadata =
+            buildMetadata(
+                episode = episode(podcastId = 42L),
+                artworkUri = AlbumArtContentProvider.artworkUriString("com.ramitsuri.podcasts.android.debug", 42L),
+            )
+
+        assertEquals(
+            "content://com.ramitsuri.podcasts.android.debug.albumart/podcast/42",
+            metadata.artworkUri,
+        )
+    }
 
     @Test
     fun `populates title, displayTitle, artist, content style, and mixed-list vs folder subtitles`() {
@@ -245,6 +261,7 @@ class EpisodeBrowseMetadataTest {
 
     private fun episode(
         title: String = "Episode",
+        podcastId: Long = 1L,
         podcastName: String = "Podcast",
         duration: Int? = 300,
         progressInSeconds: Int = 0,
@@ -252,7 +269,7 @@ class EpisodeBrowseMetadataTest {
         downloadStatus: DownloadStatus = DownloadStatus.NOT_DOWNLOADED,
     ) = Episode(
         id = "ep-1",
-        podcastId = 1L,
+        podcastId = podcastId,
         podcastName = podcastName,
         podcastAuthor = "Author",
         podcastImageUrl = "https://example.com/art.png",

@@ -3,6 +3,7 @@ package com.ramitsuri.podcasts.android.media
 import android.content.Context
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
@@ -17,6 +18,7 @@ internal data class EpisodeBrowseMetadata(
     val displayTitle: String,
     val subtitle: String?,
     val artist: String,
+    val artworkUri: String? = null,
     val contentStyleSingleItem: Int,
     val completionStatus: Int,
     val completionPercentage: Double?,
@@ -31,6 +33,9 @@ internal data class EpisodeBrowseMetadata(
             .setIsBrowsable(false)
             .setIsPlayable(true)
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            .apply {
+                artworkUri?.let { setArtworkUri(it.toUri()) }
+            }
             .setExtras(extras)
             .build()
 
@@ -70,6 +75,7 @@ internal data class EpisodeBrowseMetadata(
             from(
                 episode = episode,
                 inPodcastFolder = inPodcastFolder,
+                artworkUri = AlbumArtContentProvider.artworkUriString(context.packageName, episode.podcastId),
                 formatMinutes = { minutes, suffix -> minutesFormatted(context, minutes, suffix) },
                 leftSuffix = context.getString(R.string.play_state_button_left),
                 completedLabel = context.getString(R.string.play_state_button_completed),
@@ -78,6 +84,7 @@ internal data class EpisodeBrowseMetadata(
         internal fun from(
             episode: Episode,
             inPodcastFolder: Boolean,
+            artworkUri: String? = null,
             formatMinutes: (Long, String) -> String,
             leftSuffix: String,
             completedLabel: String,
@@ -136,6 +143,7 @@ internal data class EpisodeBrowseMetadata(
                 displayTitle = episode.title,
                 subtitle = subtitle,
                 artist = episode.podcastName,
+                artworkUri = artworkUri,
                 contentStyleSingleItem = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
                 completionStatus = completionStatus,
                 completionPercentage = completionPercentage,
