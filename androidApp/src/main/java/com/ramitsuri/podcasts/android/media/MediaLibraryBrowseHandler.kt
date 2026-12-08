@@ -144,7 +144,10 @@ internal interface BrowseMediaAdapter {
 
     fun buildPodcastItem(podcast: Podcast): MediaItem
 
-    fun buildPlayableEpisodeItem(episode: Episode): MediaItem
+    fun buildPlayableEpisodeItem(
+        episode: Episode,
+        inPodcastFolder: Boolean,
+    ): MediaItem
 }
 
 @OptIn(UnstableApi::class)
@@ -222,15 +225,16 @@ internal class AndroidBrowseMediaAdapter(
             .build()
     }
 
-    override fun buildPlayableEpisodeItem(episode: Episode): MediaItem {
+    override fun buildPlayableEpisodeItem(
+        episode: Episode,
+        inPodcastFolder: Boolean,
+    ): MediaItem {
         val metadata =
-            MediaMetadata.Builder()
-                .setTitle(episode.title)
-                .setArtist(episode.podcastName)
-                .setIsBrowsable(false)
-                .setIsPlayable(true)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-                .build()
+            EpisodeBrowseMetadata.from(
+                episode = episode,
+                context = appContext,
+                inPodcastFolder = inPodcastFolder,
+            ).toMediaMetadata()
         return MediaItem.Builder()
             .setMediaId(episode.id)
             .setMediaMetadata(metadata)
@@ -290,7 +294,11 @@ internal class MediaLibraryBrowseHandler(
                     ?: BrowseItemResult.Error(SessionError.ERROR_BAD_VALUE)
             else ->
                 dataSource.getEpisode(mediaId)
-                    ?.let { BrowseItemResult.Item(item = mediaAdapter.buildPlayableEpisodeItem(it)) }
+                    ?.let {
+                        BrowseItemResult.Item(
+                            item = mediaAdapter.buildPlayableEpisodeItem(it, inPodcastFolder = false),
+                        )
+                    }
                     ?: BrowseItemResult.Error(SessionError.ERROR_BAD_VALUE)
         }
 
@@ -318,7 +326,7 @@ internal class MediaLibraryBrowseHandler(
                 )
             BrowseIds.TAB_QUEUE ->
                 paginate(
-                    dataSource.getQueue().map(mediaAdapter::buildPlayableEpisodeItem),
+                    dataSource.getQueue().map { mediaAdapter.buildPlayableEpisodeItem(it, inPodcastFolder = false) },
                     page,
                     pageSize,
                     params,
@@ -335,7 +343,12 @@ internal class MediaLibraryBrowseHandler(
                             showCompleted = false,
                         )
                     }
-                paginate(episodes.map(mediaAdapter::buildPlayableEpisodeItem), page, pageSize, params)
+                paginate(
+                    episodes.map { mediaAdapter.buildPlayableEpisodeItem(it, inPodcastFolder = false) },
+                    page,
+                    pageSize,
+                    params,
+                )
             }
             BrowseIds.TAB_SUBSCRIPTIONS -> {
                 val podcasts =
@@ -347,7 +360,9 @@ internal class MediaLibraryBrowseHandler(
             }
             BrowseIds.TAB_DOWNLOADS ->
                 paginate(
-                    dataSource.getDownloadedUncompletedEpisodes().map(mediaAdapter::buildPlayableEpisodeItem),
+                    dataSource
+                        .getDownloadedUncompletedEpisodes()
+                        .map { mediaAdapter.buildPlayableEpisodeItem(it, inPodcastFolder = false) },
                     page,
                     pageSize,
                     params,
@@ -364,7 +379,12 @@ internal class MediaLibraryBrowseHandler(
                             page = BROWSE_EPISODE_PAGE,
                             showCompleted = podcast.showCompletedEpisodes,
                         )
-                    paginate(episodes.map(mediaAdapter::buildPlayableEpisodeItem), page, pageSize, params)
+                    paginate(
+                        episodes.map { mediaAdapter.buildPlayableEpisodeItem(it, inPodcastFolder = true) },
+                        page,
+                        pageSize,
+                        params,
+                    )
                 } else {
                     BrowseChildrenResult.Error(SessionError.ERROR_BAD_VALUE)
                 }

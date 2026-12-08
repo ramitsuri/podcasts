@@ -1,5 +1,6 @@
 package com.ramitsuri.podcasts.android.utils
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.ramitsuri.podcasts.android.R
@@ -94,26 +95,81 @@ fun friendlyFetchDateTime(
         .format(format)
 }
 
+private const val MINUTES_PER_HOUR = 60L
+private const val ZERO_MINUTES = 0L
+
+internal data class DurationTemplates(
+    val minFormat: (Long) -> String,
+    val hourFormat: (Long) -> String,
+    val hourAndMinFormat: (Long, Long) -> String,
+)
+
+internal sealed interface DurationMinutes {
+    data class MinutesOnly(val minutes: Long) : DurationMinutes
+
+    data class HoursOnly(val hours: Long) : DurationMinutes
+
+    data class HoursAndMinutes(val hours: Long, val minutes: Long) : DurationMinutes
+}
+
+internal fun splitDurationMinutes(minutes: Long): DurationMinutes {
+    val safeMinutes = minutes.coerceAtLeast(ZERO_MINUTES)
+    val hours = safeMinutes / MINUTES_PER_HOUR
+    return if (safeMinutes < MINUTES_PER_HOUR) {
+        DurationMinutes.MinutesOnly(safeMinutes)
+    } else {
+        val minutesRemaining = safeMinutes - (hours * MINUTES_PER_HOUR)
+        if (minutesRemaining == ZERO_MINUTES) {
+            DurationMinutes.HoursOnly(hours)
+        } else {
+            DurationMinutes.HoursAndMinutes(hours, minutesRemaining)
+        }
+    }
+}
+
+internal fun formatMinutes(
+    minutes: Long,
+    suffix: String = "",
+    templates: DurationTemplates,
+): String {
+    val formatted =
+        when (val parts = splitDurationMinutes(minutes)) {
+            is DurationMinutes.MinutesOnly -> templates.minFormat(parts.minutes)
+            is DurationMinutes.HoursOnly -> templates.hourFormat(parts.hours)
+            is DurationMinutes.HoursAndMinutes -> templates.hourAndMinFormat(parts.hours, parts.minutes)
+        }
+    return formatted + suffix
+}
+
+fun minutesFormatted(
+    context: Context,
+    minutes: Long,
+    suffix: String = "",
+): String =
+    formatMinutes(
+        minutes = minutes,
+        suffix = suffix,
+        templates =
+            DurationTemplates(
+                minFormat = { min -> context.getString(R.string.play_state_button_min, min.toString()) },
+                hourFormat = { hours -> context.getString(R.string.play_state_button_hour, hours.toString()) },
+                hourAndMinFormat = { hours, min ->
+                    context.getString(R.string.play_state_button_hour_and_min, hours.toString(), min.toString())
+                },
+            ),
+    )
+
 @Composable
 fun minutesFormatted(
     minutes: Long,
     suffix: String,
 ): String {
-    val hours = minutes / 60
     val formatted =
-        when {
-            minutes < 60 -> {
-                stringResource(id = R.string.play_state_button_min, minutes)
-            }
-
-            else -> {
-                val minutesRemaining = minutes - (hours * 60)
-                if (minutesRemaining == 0L) {
-                    stringResource(id = R.string.play_state_button_hour, hours)
-                } else {
-                    stringResource(id = R.string.play_state_button_hour_and_min, hours, minutesRemaining)
-                }
-            }
+        when (val parts = splitDurationMinutes(minutes)) {
+            is DurationMinutes.MinutesOnly -> stringResource(id = R.string.play_state_button_min, parts.minutes)
+            is DurationMinutes.HoursOnly -> stringResource(id = R.string.play_state_button_hour, parts.hours)
+            is DurationMinutes.HoursAndMinutes ->
+                stringResource(id = R.string.play_state_button_hour_and_min, parts.hours, parts.minutes)
         }
     return formatted + suffix
 }

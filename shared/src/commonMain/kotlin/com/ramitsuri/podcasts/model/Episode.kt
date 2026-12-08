@@ -38,7 +38,7 @@ data class Episode(
     val datePublishedInstant = runCatching { Instant.fromEpochSeconds(datePublished) }.getOrNull()
 
     val remainingDuration: Duration?
-        get() = (duration?.minus(progressInSeconds))?.seconds
+        get() = duration?.let { (it.toLong() - progressInSeconds.coerceAtLeast(0).toLong()).coerceAtLeast(0L).seconds }
 
     internal constructor(dto: EpisodeDto) : this(
         id = dto.id,

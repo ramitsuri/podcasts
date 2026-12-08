@@ -438,6 +438,42 @@ class MediaLibraryBrowseHandlerTest {
             assertTrue(page2.items.isEmpty())
         }
 
+    @Test
+    fun `mixed lists and getItem pass inPodcastFolder false while podcast folder passes inPodcastFolder true`() =
+        runTest {
+            val adapter = RecordingBrowseMediaAdapter()
+            val sub = podcast(id = 5L, title = "Podcast 5", subscribed = true)
+            val epQueue = episode(id = "q-1")
+            val epHome = episode(id = "h-1")
+            val epDownload = episode(id = "d-1")
+            val epFolder = episode(id = "f-1")
+            val handler =
+                createHandler(
+                    queue = listOf(epQueue),
+                    episodesById = mapOf("q-1" to epQueue),
+                    subscribedPodcasts = listOf(sub),
+                    homeEpisodesProvider = { _, _, _ -> listOf(epHome) },
+                    downloadedEpisodes = listOf(epDownload),
+                    podcastEpisodesProvider = { _, _, _, _ -> listOf(epFolder) },
+                    adapter = adapter,
+                )
+
+            handler.getItem("q-1")
+            assertEquals(false, adapter.inPodcastFolderByEpisodeId["q-1"])
+
+            handler.getChildren(BrowseIds.TAB_QUEUE, page = 0, pageSize = 10, params = null)
+            assertEquals(false, adapter.inPodcastFolderByEpisodeId["q-1"])
+
+            handler.getChildren(BrowseIds.TAB_HOME, page = 0, pageSize = 10, params = null)
+            assertEquals(false, adapter.inPodcastFolderByEpisodeId["h-1"])
+
+            handler.getChildren(BrowseIds.TAB_DOWNLOADS, page = 0, pageSize = 10, params = null)
+            assertEquals(false, adapter.inPodcastFolderByEpisodeId["d-1"])
+
+            handler.getChildren("podcast:5", page = 0, pageSize = 10, params = null)
+            assertEquals(true, adapter.inPodcastFolderByEpisodeId["f-1"])
+        }
+
     private fun createHandler(
         queue: List<Episode> = emptyList(),
         episodesById: Map<String, Episode> = queue.associateBy { it.id },
@@ -487,6 +523,7 @@ class MediaLibraryBrowseHandlerTest {
     private class RecordingBrowseMediaAdapter : BrowseMediaAdapter {
         val iconResIdsByMediaId = mutableMapOf<String, Int?>()
         val browsableStylesByMediaId = mutableMapOf<String, Int?>()
+        val inPodcastFolderByEpisodeId = mutableMapOf<String, Boolean>()
 
         override fun buildRootParams(
             requestedParams: LibraryParams?,
@@ -527,8 +564,12 @@ class MediaLibraryBrowseHandlerTest {
                 )
                 .build()
 
-        override fun buildPlayableEpisodeItem(episode: Episode): MediaItem =
-            MediaItem.Builder()
+        override fun buildPlayableEpisodeItem(
+            episode: Episode,
+            inPodcastFolder: Boolean,
+        ): MediaItem {
+            inPodcastFolderByEpisodeId[episode.id] = inPodcastFolder
+            return MediaItem.Builder()
                 .setMediaId(episode.id)
                 .setMediaMetadata(
                     MediaMetadata.Builder()
@@ -540,6 +581,7 @@ class MediaLibraryBrowseHandlerTest {
                         .build(),
                 )
                 .build()
+        }
     }
 
     private fun episode(
