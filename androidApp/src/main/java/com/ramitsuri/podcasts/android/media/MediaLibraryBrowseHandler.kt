@@ -356,7 +356,7 @@ internal class MediaLibraryBrowseHandler(
                 val podcasts =
                     dataSource
                         .getSubscribedPodcasts()
-                        .sortedBy { it.title.lowercase() }
+                        .sortedForBrowse()
                         .map(mediaAdapter::buildPodcastItem)
                 paginate(podcasts, page, pageSize, params)
             }
@@ -468,7 +468,9 @@ internal class MediaLibraryBrowseHandler(
         return dataSource.getPodcast(podcastId)?.takeIf { it.subscribed }
     }
 
-    private companion object {
+    internal companion object {
         const val BROWSE_EPISODE_PAGE = 1L
+
+        fun List<Podcast>.sortedForBrowse(): List<Podcast> = sortedBy { it.title.lowercase() }
     }
 }

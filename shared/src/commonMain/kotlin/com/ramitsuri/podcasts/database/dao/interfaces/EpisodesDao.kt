@@ -58,6 +58,8 @@ internal interface EpisodesDao {
 
     suspend fun getDownloadedUncompleted(): List<DbEpisode>
 
+    fun getDownloadedUncompletedFlow(): Flow<List<DbEpisode>>
+
     fun getFavoritesFlow(): Flow<List<DbEpisode>>
 
     fun getEpisodesUpdatedFlow(): Flow<Unit>

@@ -181,6 +181,16 @@ class EpisodesRepository internal constructor(
             }
     }
 
+    fun getDownloadedUncompletedFlow(): Flow<List<Episode>> {
+        return episodesDao
+            .getDownloadedUncompletedFlow()
+            .map { list ->
+                list.map { dbEpisode ->
+                    Episode(dbEpisode)
+                }
+            }
+    }
+
     fun getDownloadingFlow(): Flow<List<Episode>> {
         return episodesDao
             .getDownloadingFlow()

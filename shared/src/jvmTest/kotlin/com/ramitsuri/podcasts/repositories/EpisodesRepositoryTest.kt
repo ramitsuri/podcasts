@@ -10,6 +10,8 @@ import com.ramitsuri.podcasts.model.Podcast
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -277,6 +279,63 @@ class EpisodesRepositoryTest : BaseTest() {
                 listOf("downloaded-newest", "downloaded-middle", "downloaded-older"),
                 result.map { it.id },
             )
+        }
+
+    @Test
+    fun testGetDownloadedUncompletedFlowEmitsOnDownloadAndCompletionChanges(): Unit =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            insert(
+                id = "ep-1",
+                downloadStatus = DownloadStatus.DOWNLOADED,
+                downloadedAt = Instant.fromEpochSeconds(100),
+            )
+            insert(
+                id = "ep-2",
+                downloadStatus = DownloadStatus.DOWNLOADING,
+            )
+
+            val initialReceived = CompletableDeferred<Unit>()
+            val downloadedReceived = CompletableDeferred<Unit>()
+            val completedFiltered = CompletableDeferred<Unit>()
+            val observedIds = mutableListOf<List<String>>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    repository
+                        .getDownloadedUncompletedFlow()
+                        .map { list -> list.map { it.id } }
+                        .distinctUntilChanged()
+                        .collect { ids ->
+                            observedIds.add(ids)
+                            when (ids) {
+                                listOf("ep-1") -> if (!initialReceived.isCompleted) initialReceived.complete(Unit)
+                                listOf("ep-2", "ep-1") -> if (!downloadedReceived.isCompleted) downloadedReceived.complete(Unit)
+                                listOf("ep-2") -> if (!completedFiltered.isCompleted) completedFiltered.complete(Unit)
+                            }
+                        }
+                }
+
+            try {
+                withTimeout(5_000L) { initialReceived.await() }
+
+                repository.updateDownloadedAt("ep-2", Instant.fromEpochSeconds(200))
+                repository.updateDownloadStatus("ep-2", DownloadStatus.DOWNLOADED)
+                withTimeout(5_000L) { downloadedReceived.await() }
+
+                repository.markPlayed("ep-1")
+                withTimeout(5_000L) { completedFiltered.await() }
+
+                assertEquals(
+                    listOf(
+                        listOf("ep-1"),
+                        listOf("ep-2", "ep-1"),
+                        listOf("ep-2"),
+                    ),
+                    observedIds,
+                )
+            } finally {
+                collectorJob.cancel()
+            }
         }
 
     private suspend fun swapQueuePositions(

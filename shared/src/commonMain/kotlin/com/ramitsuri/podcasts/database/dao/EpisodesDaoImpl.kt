@@ -174,6 +174,13 @@ internal class EpisodesDaoImpl(
         }
     }
 
+    override fun getDownloadedUncompletedFlow(): Flow<List<DbEpisode>> {
+        return episodeEntityQueries
+            .getDownloadedUncompletedEpisodes()
+            .asFlow()
+            .mapToList(ioDispatcher)
+    }
+
     override fun getFavoritesFlow(): Flow<List<DbEpisode>> {
         return episodeEntityQueries
             .getFavoriteEpisodes()

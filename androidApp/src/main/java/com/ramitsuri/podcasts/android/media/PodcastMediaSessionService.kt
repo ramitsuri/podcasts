@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +90,7 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
     private var mediaSession: MediaLibrarySession? = null
     private lateinit var packageValidator: PackageValidator
     private lateinit var browseHandler: MediaLibraryBrowseHandler
+    private lateinit var browseTreeObserver: BrowseTreeObserver
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val activeEpisode = MutableStateFlow<Episode?>(null)
     private val onMediaEndedRunning = AtomicBoolean(false)
@@ -218,6 +220,14 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
         exoPlayer = player
         packageValidator = PackageValidator(this, isDebug = BuildConfig.DEBUG)
         browseHandler = MediaLibraryBrowseHandler(this, episodesRepository, podcastsRepository)
+        browseTreeObserver =
+            BrowseTreeObserver(
+                flowSource = RepositoryBrowseTreeFlowSource(episodesRepository, podcastsRepository),
+                scope = coroutineScope,
+                notifyChildrenChanged = { parentId, itemCount ->
+                    mediaSession?.notifyChildrenChanged(parentId, itemCount, null)
+                },
+            )
         val forwardingPlayer =
             EpisodeGuardForwardingPlayer(
                 player = player,
@@ -282,6 +292,7 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
     }
 
     private fun startListeningForUpdates() {
+        browseTreeObserver.start()
         launchSuspend {
             playbackStateHolder.state
                 .map { it.activeEpisode }
@@ -431,6 +442,9 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
 
     override fun onDestroy() {
         LogHelper.d(TAG, "onDestroy")
+        if (::browseTreeObserver.isInitialized) {
+            browseTreeObserver.stop()
+        }
         mediaSession?.run {
             release()
             mediaSession = null
@@ -494,6 +508,50 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
                     ),
                 )
             }
+
+        override fun onSubscribe(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> =
+            coroutineScope.future {
+                val result = super.onSubscribe(session, browser, parentId, params).await()
+                val hasSubscribers =
+                    if (result.resultCode == LibraryResult.RESULT_SUCCESS) {
+                        session.getSubscribedControllers(parentId).isNotEmpty()
+                    } else {
+                        session.getSubscribedControllers(parentId).any { it != browser }
+                    }
+                browseTreeObserver.syncPodcastObserver(
+                    parentId = parentId,
+                    hasSubscribers = hasSubscribers,
+                )
+                result
+            }
+
+        override fun onUnsubscribe(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+        ): ListenableFuture<LibraryResult<Void>> {
+            browseTreeObserver.syncPodcastObserver(
+                parentId = parentId,
+                hasSubscribers = session.getSubscribedControllers(parentId).any { it != browser },
+            )
+            return super.onUnsubscribe(session, browser, parentId)
+        }
+
+        override fun onDisconnected(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ) {
+            super.onDisconnected(session, controller)
+            val librarySession = session as? MediaLibrarySession ?: return
+            browseTreeObserver.onControllersChanged { parentId ->
+                librarySession.getSubscribedControllers(parentId).isNotEmpty()
+            }
+        }
 
         override fun onSetMediaItems(
             mediaSession: MediaSession,
