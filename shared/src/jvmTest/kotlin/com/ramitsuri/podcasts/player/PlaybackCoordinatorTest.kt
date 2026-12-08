@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withTimeout
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -340,6 +341,7 @@ class PlaybackCoordinatorTest : BaseTest() {
             val coordinator =
                 PlaybackCoordinator(
                     episodesRepository = repository,
+                    podcastsRepository = get(),
                     settings = settings,
                     playbackStateHolder = coldHolder,
                     playProgressTracker = get(),
@@ -395,6 +397,174 @@ class PlaybackCoordinatorTest : BaseTest() {
 
             repository.setCurrentlyPlayingEpisodeId("missing-episode")
             assertNull(coordinator.preparePlaybackResumption())
+        }
+
+    @Test
+    fun preparePlaybackResumptionFallsBackToFirstQueueEpisodeAndPersistsActiveId() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val holder = get<PlaybackStateHolder>()
+            val secondInQueue =
+                episode(id = "e2", podcastId = 1, queuePosition = 1).copy(
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = 30,
+                )
+            val firstInQueue =
+                episode(id = "e1", podcastId = 1, queuePosition = 0).copy(
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = IN_PROGRESS_SECONDS,
+                )
+            val unqueued = episode(id = "e0", podcastId = 1, queuePosition = Episode.NOT_IN_QUEUE)
+            insertEpisodes(secondInQueue, firstInQueue, unqueued)
+
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+            val resumption = coordinator.preparePlaybackResumption()
+
+            assertNotNull(resumption)
+            assertEquals("e1", resumption.episode.id)
+            assertEquals(IN_PROGRESS_SECONDS * 1_000L, resumption.startPositionMs)
+            assertEquals("e1", repository.getCurrentEpisode().firstOrNull()?.id)
+            val holderState = withTimeout(1_000L) { holder.state.first { it.activeEpisode?.id == "e1" } }
+            assertEquals("e1", holderState.activeEpisode?.id)
+            assertEquals(IN_PROGRESS_SECONDS * 1_000L, holder.positionMs.value)
+        }
+
+    @Test
+    fun preparePlaybackResumptionFallsBackToNewestUncompletedSubscribedEpisodeAndPersistsActiveId() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val holder = get<PlaybackStateHolder>()
+            get<PodcastsDao>().insert(
+                listOf(
+                    podcast(id = 1, subscribed = true),
+                    podcast(id = 2, subscribed = true),
+                    podcast(id = 3, subscribed = false),
+                ),
+            )
+            val completedNewer =
+                episode(id = "completed-newer", podcastId = 1).copy(
+                    datePublished = 5_000L,
+                    duration = DURATION_SECONDS,
+                    completedAt = Instant.fromEpochSeconds(COMPLETED_EPOCH_SECONDS),
+                )
+            val unsubscribedNewest =
+                episode(id = "unsubscribed-newest", podcastId = 3).copy(
+                    datePublished = 6_000L,
+                    duration = DURATION_SECONDS,
+                )
+            val olderSubscribed =
+                episode(id = "older-subscribed", podcastId = 1).copy(
+                    datePublished = 2_000L,
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = 15,
+                )
+            val newestUncompletedSubscribed =
+                episode(id = "newest-subscribed", podcastId = 2).copy(
+                    datePublished = 4_000L,
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = IN_PROGRESS_SECONDS,
+                )
+            get<EpisodesDao>().insert(
+                listOf(
+                    completedNewer,
+                    unsubscribedNewest,
+                    olderSubscribed,
+                    newestUncompletedSubscribed,
+                ),
+            )
+
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+            val resumption = coordinator.preparePlaybackResumption()
+
+            assertNotNull(resumption)
+            assertEquals("newest-subscribed", resumption.episode.id)
+            assertEquals(IN_PROGRESS_SECONDS * 1_000L, resumption.startPositionMs)
+            assertFalse(resumption.episode.isCompleted)
+            assertEquals("newest-subscribed", repository.getCurrentEpisode().firstOrNull()?.id)
+            val holderState = withTimeout(1_000L) { holder.state.first { it.activeEpisode?.id == "newest-subscribed" } }
+            assertEquals("newest-subscribed", holderState.activeEpisode?.id)
+            assertEquals(IN_PROGRESS_SECONDS * 1_000L, holder.positionMs.value)
+        }
+
+    @Test
+    fun preparePlaybackResumptionPrefersActiveEpisodeOverQueueAndHome() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            get<PodcastsDao>().insert(listOf(podcast(id = 1, subscribed = true)))
+            val active =
+                episode(id = "active", podcastId = 1, queuePosition = Episode.NOT_IN_QUEUE).copy(
+                    datePublished = 1_000L,
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = 25,
+                )
+            val queued =
+                episode(id = "queued", podcastId = 1, queuePosition = 0).copy(
+                    datePublished = 2_000L,
+                    duration = DURATION_SECONDS,
+                )
+            val home =
+                episode(id = "home", podcastId = 1, queuePosition = Episode.NOT_IN_QUEUE).copy(
+                    datePublished = 3_000L,
+                    duration = DURATION_SECONDS,
+                )
+            get<EpisodesDao>().insert(listOf(active, queued, home))
+            repository.setCurrentlyPlayingEpisodeId("active")
+
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+            val resumption = coordinator.preparePlaybackResumption()
+
+            assertNotNull(resumption)
+            assertEquals("active", resumption.episode.id)
+            assertEquals(25_000L, resumption.startPositionMs)
+            assertEquals("active", repository.getCurrentEpisode().firstOrNull()?.id)
+        }
+
+    @Test
+    fun preparePlaybackResumptionPrefersQueueOverHomeWhenActiveEpisodeIsMissing() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            get<PodcastsDao>().insert(listOf(podcast(id = 1, subscribed = true)))
+            val queued =
+                episode(id = "queued", podcastId = 1, queuePosition = 0).copy(
+                    datePublished = 1_000L,
+                    duration = DURATION_SECONDS,
+                    progressInSeconds = 40,
+                )
+            val newerHome =
+                episode(id = "home-newer", podcastId = 1, queuePosition = Episode.NOT_IN_QUEUE).copy(
+                    datePublished = 9_000L,
+                    duration = DURATION_SECONDS,
+                )
+            get<EpisodesDao>().insert(listOf(queued, newerHome))
+            repository.setCurrentlyPlayingEpisodeId("missing-episode")
+
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+            val resumption = coordinator.preparePlaybackResumption()
+
+            assertNotNull(resumption)
+            assertEquals("queued", resumption.episode.id)
+            assertEquals(40_000L, resumption.startPositionMs)
+            assertEquals("queued", repository.getCurrentEpisode().firstOrNull()?.id)
+        }
+
+    @Test
+    fun preparePlaybackResumptionReturnsNullWhenOnlyUnsubscribedPodcastsHaveEpisodes() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            get<PodcastsDao>().insert(listOf(podcast(id = 1, subscribed = false)))
+            get<EpisodesDao>().insert(
+                listOf(
+                    episode(id = "unsubscribed-ep", podcastId = 1).copy(
+                        datePublished = 5_000L,
+                        duration = DURATION_SECONDS,
+                    ),
+                ),
+            )
+
+            val coordinator = createCoordinator(RecordingPlaybackTarget())
+
+            assertNull(coordinator.preparePlaybackResumption())
+            assertNull(repository.getCurrentEpisode().firstOrNull())
         }
 
     @Test
@@ -474,6 +644,7 @@ class PlaybackCoordinatorTest : BaseTest() {
     private fun createCoordinator(target: PlaybackTarget): PlaybackCoordinator {
         return PlaybackCoordinator(
             episodesRepository = get(),
+            podcastsRepository = get(),
             settings = get(),
             playbackStateHolder = get(),
             playProgressTracker = get(),

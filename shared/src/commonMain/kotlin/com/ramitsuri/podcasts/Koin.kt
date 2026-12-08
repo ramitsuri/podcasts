@@ -227,6 +227,7 @@ private val coreModule =
         single<PlaybackCoordinator> {
             PlaybackCoordinator(
                 episodesRepository = get(),
+                podcastsRepository = get(),
                 settings = get(),
                 playbackStateHolder = get(),
                 playProgressTracker = get(),

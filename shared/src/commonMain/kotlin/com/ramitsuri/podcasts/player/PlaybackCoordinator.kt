@@ -3,6 +3,7 @@ package com.ramitsuri.podcasts.player
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.ui.SleepTimer
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.LogHelper
 import kotlinx.coroutines.flow.first
@@ -22,6 +23,7 @@ data class ExternalPlayPreparation(
 
 class PlaybackCoordinator internal constructor(
     private val episodesRepository: EpisodesRepository,
+    private val podcastsRepository: PodcastsRepository,
     private val settings: Settings,
     private val playbackStateHolder: PlaybackStateHolder,
     private val playProgressTracker: PlayProgressTracker,
@@ -48,7 +50,28 @@ class PlaybackCoordinator internal constructor(
 
     suspend fun preparePlaybackResumption(): PlaybackResumption? =
         mutex.withLock {
-            val episode = episodesRepository.getCurrentEpisode().firstOrNull() ?: return@withLock null
+            val episode =
+                episodesRepository.getCurrentEpisode().firstOrNull()
+                    ?: run {
+                        val fallback =
+                            episodesRepository.getQueue().firstOrNull()
+                                ?: podcastsRepository
+                                    .getAllSubscribed()
+                                    .map { it.id }
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let { subscribedIds ->
+                                        episodesRepository
+                                            .getEpisodesForPodcasts(
+                                                podcastIds = subscribedIds,
+                                                page = HOME_FALLBACK_PAGE,
+                                                showCompleted = false,
+                                            )
+                                            .firstOrNull()
+                                    }
+                                ?: return@withLock null
+                        episodesRepository.setCurrentlyPlayingEpisodeId(fallback.id)
+                        fallback
+                    }
             val resolvedEpisode = resetIfCompleted(episode)
             PlaybackResumption(
                 episode = resolvedEpisode,
@@ -177,5 +200,6 @@ class PlaybackCoordinator internal constructor(
     companion object {
         private const val TAG = "PlaybackCoordinator"
         private const val MS_PER_SECOND = 1_000L
+        private const val HOME_FALLBACK_PAGE = 1L
     }
 }
