@@ -69,6 +69,7 @@ import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.components.podcast
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
@@ -144,7 +145,6 @@ fun HomeScreen(
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = modifier,
         ) {
             LazyColumn(modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), state = lazyListState) {
                 if (state.subscribedPodcasts.isNotEmpty()) {
@@ -189,7 +189,7 @@ fun HomeScreen(
                     )
                 }
                 item {
-                    Spacer(modifier = Modifier.height(128.dp))
+                    Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
                 }
             }
         }

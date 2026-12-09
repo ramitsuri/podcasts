@@ -29,6 +29,7 @@ import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
 import com.ramitsuri.podcasts.android.ui.components.EpisodeItem
 import com.ramitsuri.podcasts.android.ui.components.TopAppBar
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.DownloadsViewState
@@ -92,7 +93,7 @@ fun DownloadsScreen(
                     )
                 }
                 item {
-                    Spacer(modifier = Modifier.height(128.dp))
+                    Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
                 }
             }
         }

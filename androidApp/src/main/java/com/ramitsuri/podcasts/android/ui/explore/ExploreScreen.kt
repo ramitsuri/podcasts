@@ -69,6 +69,7 @@ import com.ramitsuri.podcasts.android.ui.components.CenteredTitleTopAppBar
 import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.trendingPodcast
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.TrendingPodcast
 import com.ramitsuri.podcasts.model.ui.ExploreViewState
 
@@ -254,7 +255,7 @@ private fun TrendingPodcasts(
                 }
             }
         item {
-            Spacer(modifier = Modifier.height(128.dp))
+            Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
         }
     }
 }

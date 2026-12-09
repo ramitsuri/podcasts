@@ -1,5 +1,6 @@
 package com.ramitsuri.podcasts.android.ui.player
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
@@ -7,7 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +16,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Cast
@@ -42,6 +50,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,14 +66,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
@@ -73,6 +88,9 @@ import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.SleepTimerControl
 import com.ramitsuri.podcasts.android.ui.components.SpeedControl
 import com.ramitsuri.podcasts.android.ui.components.SquigglySlider
+import com.ramitsuri.podcasts.android.ui.components.episode
+import com.ramitsuri.podcasts.android.ui.utils.resolvePlayerSheetSurfaceGeometry
+import com.ramitsuri.podcasts.android.utils.minutesFormatted
 import com.ramitsuri.podcasts.android.utils.sharePodcast
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.SharePodcastInfo
@@ -82,11 +100,55 @@ import com.ramitsuri.podcasts.navigation.sharePodcastInfo
 import java.util.Locale
 import kotlin.time.Duration
 
+private const val MINI_PLAYER_SUBTITLE_ALPHA = 0.8f
+private const val MINI_PLAYER_TRACK_ALPHA = 0.25f
+
+internal sealed interface MiniPlayerPlayActionState {
+    val contentDescriptionRes: Int
+
+    data class Playing(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : MiniPlayerPlayActionState
+
+    data class Paused(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : MiniPlayerPlayActionState
+
+    data class Loading(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : MiniPlayerPlayActionState
+}
+
+internal fun resolveMiniPlayerPlayActionState(playingState: PlayingState): MiniPlayerPlayActionState =
+    when (playingState) {
+        PlayingState.PLAYING -> MiniPlayerPlayActionState.Playing(R.string.pause)
+        PlayingState.NOT_PLAYING -> MiniPlayerPlayActionState.Paused(R.string.play)
+        PlayingState.LOADING -> MiniPlayerPlayActionState.Loading(R.string.play_state_button_loading)
+    }
+
+internal fun formatMiniPlayerSubtitle(
+    podcastName: String,
+    remainingText: String?,
+): String {
+    val show = podcastName.trim()
+    val remaining = remainingText?.trim().orEmpty()
+    return when {
+        show.isNotEmpty() && remaining.isNotEmpty() -> "$show · $remaining"
+        show.isNotEmpty() -> show
+        remaining.isNotEmpty() -> remaining
+        else -> ""
+    }
+}
+
+internal fun clampMiniPlayerProgress(progress: Float): Float =
+    if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
+
 @Composable
 fun PlayerScreen(
     expandProgress: Float,
     state: PlayerViewState,
     modifier: Modifier = Modifier,
+    navBarFootprint: Dp = 0.dp,
     onNotExpandedHeightKnown: (Int) -> Unit,
     onGoToQueueClicked: () -> Unit,
     onEpisodeTitleClicked: () -> Unit,
@@ -107,66 +169,102 @@ fun PlayerScreen(
     onFavoriteClicked: () -> Unit,
     onNotFavoriteClicked: () -> Unit,
 ) {
-    Box(
+    val clampedProgress = expandProgress.coerceIn(0f, 1f)
+    val surfaceGeometry =
+        resolvePlayerSheetSurfaceGeometry(
+            navBarFootprint = navBarFootprint,
+            expandProgress = clampedProgress,
+        )
+    val surfaceColor =
+        lerp(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.surfaceContainerLow,
+            clampedProgress,
+        )
+    Surface(
         modifier =
             modifier
-                .fillMaxWidth(),
-        contentAlignment = Alignment.TopCenter,
+                .fillMaxWidth()
+                .padding(
+                    start = surfaceGeometry.horizontalPadding,
+                    end = surfaceGeometry.horizontalPadding,
+                    bottom = surfaceGeometry.bottomPadding,
+                ),
+        shape =
+            RoundedCornerShape(
+                topStart = surfaceGeometry.topCornerRadius,
+                topEnd = surfaceGeometry.topCornerRadius,
+            ),
+        color = surfaceColor,
+        shadowElevation = lerp(6.dp, 0.dp, clampedProgress),
     ) {
-        if (state.hasEverBeenPlayed) {
-            PlayerScreenNotExpanded(
-                modifier =
-                    Modifier
-                        .onGloballyPositioned {
-                            onNotExpandedHeightKnown(it.size.height)
-                        }
-                        .alpha(1f - expandProgress),
-                episodeTitle = state.episodeTitle,
-                episodeArtwork = state.episodeArtworkUrl,
-                playingState = state.playingState,
-                playProgress = state.progress,
-                onPlayClicked = onPlayClicked,
-                onPauseClicked = onPauseClicked,
-                onClicked = onNotExpandedPlayerClicked,
-            )
-            PlayerScreenExpanded(
-                modifier =
-                    Modifier
-                        .padding(16.dp)
-                        .alpha(expandProgress),
-                isCollapsed = expandProgress == 0f,
-                shareInfo = state.episode.sharePodcastInfo(),
-                episodeTitle = state.episodeTitle,
-                episodeArtwork = state.episodeArtworkUrl,
-                podcastName = state.podcastName,
-                playingState = state.playingState,
-                playedDuration = state.playedDuration,
-                remainingDuration = state.remainingDuration,
-                playProgress = state.progress,
-                sleepTimer = state.sleepTimer,
-                sleepTimerDuration = state.sleepTimerDuration,
-                playbackSpeed = state.playbackSpeed,
-                trimSilence = state.trimSilence,
-                isCasting = state.isCasting,
-                isFavorite = state.isFavorite,
-                onEpisodeTitleClicked = onEpisodeTitleClicked,
-                onPodcastNameClicked = onPodcastNameClicked,
-                onGoToQueueClicked = onGoToQueueClicked,
-                onReplayClicked = onReplayClicked,
-                onPauseClicked = onPauseClicked,
-                onPlayClicked = onPlayClicked,
-                onSkipClicked = onSkipClicked,
-                onSeekValueChange = onSeekValueChange,
-                onPlaybackSpeedSet = onPlaybackSpeedSet,
-                onToggleTrimSilence = onToggleTrimSilence,
-                onEndOfEpisodeTimerSet = onEndOfEpisodeTimerSet,
-                onCustomTimerSet = onCustomTimerSet,
-                onTimerCanceled = onTimerCanceled,
-                onTimerIncrement = onTimerIncrement,
-                onTimerDecrement = onTimerDecrement,
-                onFavoriteClicked = onFavoriteClicked,
-                onNotFavoriteClicked = onNotFavoriteClicked,
-            )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (state.hasEverBeenPlayed) {
+                PlayerScreenNotExpanded(
+                    modifier =
+                        Modifier
+                            .onGloballyPositioned {
+                                onNotExpandedHeightKnown(it.size.height)
+                            }
+                            .alpha(1f - clampedProgress),
+                    clickable = clampedProgress == 0f,
+                    episodeTitle = state.episodeTitle,
+                    podcastName = state.podcastName,
+                    remainingDuration = state.remainingDuration,
+                    episodeArtwork = state.episodeArtworkUrl,
+                    playingState = state.playingState,
+                    playProgress = state.progress,
+                    onPlayClicked = onPlayClicked,
+                    onPauseClicked = onPauseClicked,
+                    onClicked = onNotExpandedPlayerClicked,
+                )
+                if (clampedProgress > 0f) {
+                    PlayerScreenExpanded(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .displayCutoutPadding()
+                                .navigationBarsPadding()
+                                .padding(16.dp)
+                                .alpha(clampedProgress),
+                        shareInfo = state.episode.sharePodcastInfo(),
+                        episodeTitle = state.episodeTitle,
+                        episodeArtwork = state.episodeArtworkUrl,
+                        podcastName = state.podcastName,
+                        playingState = state.playingState,
+                        playedDuration = state.playedDuration,
+                        remainingDuration = state.remainingDuration,
+                        playProgress = state.progress,
+                        sleepTimer = state.sleepTimer,
+                        sleepTimerDuration = state.sleepTimerDuration,
+                        playbackSpeed = state.playbackSpeed,
+                        trimSilence = state.trimSilence,
+                        isCasting = state.isCasting,
+                        isFavorite = state.isFavorite,
+                        onEpisodeTitleClicked = onEpisodeTitleClicked,
+                        onPodcastNameClicked = onPodcastNameClicked,
+                        onGoToQueueClicked = onGoToQueueClicked,
+                        onReplayClicked = onReplayClicked,
+                        onPauseClicked = onPauseClicked,
+                        onPlayClicked = onPlayClicked,
+                        onSkipClicked = onSkipClicked,
+                        onSeekValueChange = onSeekValueChange,
+                        onPlaybackSpeedSet = onPlaybackSpeedSet,
+                        onToggleTrimSilence = onToggleTrimSilence,
+                        onEndOfEpisodeTimerSet = onEndOfEpisodeTimerSet,
+                        onCustomTimerSet = onCustomTimerSet,
+                        onTimerCanceled = onTimerCanceled,
+                        onTimerIncrement = onTimerIncrement,
+                        onTimerDecrement = onTimerDecrement,
+                        onFavoriteClicked = onFavoriteClicked,
+                        onNotFavoriteClicked = onNotFavoriteClicked,
+                    )
+                }
+            }
         }
     }
 }
@@ -175,7 +273,6 @@ fun PlayerScreen(
 private fun PlayerScreenExpanded(
     modifier: Modifier = Modifier,
     shareInfo: SharePodcastInfo?,
-    isCollapsed: Boolean,
     episodeTitle: String,
     episodeArtwork: String,
     podcastName: String,
@@ -215,12 +312,6 @@ private fun PlayerScreenExpanded(
 
     val offset = remember { Animatable(Offset(0f, 0f), Offset.VectorConverter) }
 
-    LaunchedEffect(isCollapsed) {
-        if (isCollapsed) {
-            showSleepTimerControl = false
-            showSpeedControl = false
-        }
-    }
     LaunchedEffect(showSleepTimerControl) {
         if (showSleepTimerControl) {
             offset.animateTo(Offset(0f, sleepTimerControlHeight.toFloat()))
@@ -236,7 +327,7 @@ private fun PlayerScreenExpanded(
         }
     }
     Box(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         contentAlignment = Alignment.BottomCenter,
     ) {
         Player(
@@ -795,7 +886,10 @@ private fun Duration.formatted(): String {
 @Composable
 private fun PlayerScreenNotExpanded(
     modifier: Modifier = Modifier,
+    clickable: Boolean,
     episodeTitle: String,
+    podcastName: String,
+    remainingDuration: Duration?,
     episodeArtwork: String,
     playingState: PlayingState,
     playProgress: Float,
@@ -804,17 +898,23 @@ private fun PlayerScreenNotExpanded(
     onClicked: () -> Unit,
 ) {
     val view = LocalView.current
+    val remainingText =
+        remainingDuration?.let {
+            minutesFormatted(
+                minutes = it.inWholeMinutes,
+                suffix = stringResource(id = R.string.play_state_button_left),
+            )
+        }
+    val subtitle = formatMiniPlayerSubtitle(podcastName = podcastName, remainingText = remainingText)
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClicked),
+                .clickable(enabled = clickable, onClick = onClicked)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp, horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
@@ -822,78 +922,132 @@ private fun PlayerScreenNotExpanded(
                 contentDescription = episodeTitle,
                 modifier =
                     Modifier
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .size(40.dp),
+                        .size(44.dp)
+                        .clip(MaterialTheme.shapes.small),
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = episodeTitle,
-                maxLines = 1,
-                style = MaterialTheme.typography.bodySmall,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            when (playingState) {
-                PlayingState.PLAYING -> {
-                    IconButton(
-                        onClick = {
-                            onPauseClicked()
-                            view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_OFF)
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = stringResource(id = R.string.pause),
-                        )
-                    }
-                }
-
-                PlayingState.NOT_PLAYING -> {
-                    IconButton(
-                        onClick = {
-                            onPlayClicked()
-                            view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_ON)
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(id = R.string.play),
-                        )
-                    }
-                }
-
-                PlayingState.LOADING -> {
-                    CircularProgressIndicator()
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = episodeTitle,
+                    maxLines = 1,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = MINI_PLAYER_SUBTITLE_ALPHA),
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
+            Spacer(modifier = Modifier.width(12.dp))
+            MiniPlayerPlayButton(
+                playingState = playingState,
+                onPlayClicked = {
+                    onPlayClicked()
+                    view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_ON)
+                },
+                onPauseClicked = {
+                    onPauseClicked()
+                    view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_OFF)
+                },
+            )
         }
+        Spacer(modifier = Modifier.height(8.dp))
         PlayProgressNotExpanded(playProgress = playProgress)
     }
 }
 
 @Composable
-private fun PlayProgressNotExpanded(playProgress: Float) {
-    val playedTrackColor = MaterialTheme.colorScheme.primary
-    val notPlayedTrackColor = playedTrackColor.copy(alpha = 0.2f)
-    val thickness = 1.dp
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .height(thickness),
+private fun MiniPlayerPlayButton(
+    playingState: PlayingState,
+    onPlayClicked: () -> Unit,
+    onPauseClicked: () -> Unit,
+) {
+    val actionState = resolveMiniPlayerPlayActionState(playingState)
+    val contentDescription = stringResource(id = actionState.contentDescriptionRes)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        contentColor = MaterialTheme.colorScheme.primaryContainer,
+        modifier =
+            Modifier
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.small)
+                .clickable(
+                    enabled = actionState !is MiniPlayerPlayActionState.Loading,
+                    role = Role.Button,
+                    onClick = {
+                        when (actionState) {
+                            is MiniPlayerPlayActionState.Playing -> onPauseClicked()
+                            is MiniPlayerPlayActionState.Paused -> onPlayClicked()
+                            is MiniPlayerPlayActionState.Loading -> Unit
+                        }
+                    },
+                ),
     ) {
-        drawLine(
-            color = playedTrackColor,
-            strokeWidth = thickness.toPx(),
-            start = Offset(0f, thickness.toPx() / 2),
-            end = Offset(size.width * playProgress, thickness.toPx() / 2),
-        )
-        drawLine(
-            color = notPlayedTrackColor,
-            strokeWidth = thickness.toPx(),
-            start = Offset(size.width * playProgress, thickness.toPx() / 2),
-            end = Offset(size.width, thickness.toPx() / 2),
-        )
+        Box(contentAlignment = Alignment.Center) {
+            when (actionState) {
+                is MiniPlayerPlayActionState.Playing -> {
+                    Icon(
+                        imageVector = Icons.Filled.Pause,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+
+                is MiniPlayerPlayActionState.Paused -> {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+
+                is MiniPlayerPlayActionState.Loading -> {
+                    CircularProgressIndicator(
+                        modifier =
+                            Modifier
+                                .size(20.dp)
+                                .semantics { this.contentDescription = contentDescription },
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = MINI_PLAYER_TRACK_ALPHA),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayProgressNotExpanded(playProgress: Float) {
+    val clampedProgress = clampMiniPlayerProgress(playProgress)
+    val activeColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val trackColor = activeColor.copy(alpha = MINI_PLAYER_TRACK_ALPHA)
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(trackColor),
+    ) {
+        if (clampedProgress > 0f) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(clampedProgress)
+                        .clip(CircleShape)
+                        .background(activeColor),
+            )
+        }
     }
 }
 
@@ -906,6 +1060,7 @@ private fun PlayerScreenPreview_IsPlaying_NotExpanded() {
                 expandProgress = 0f,
                 state =
                     PlayerViewState(
+                        episode = episode(),
                         playingState = PlayingState.PLAYING,
                         sleepTimer = SleepTimer.None,
                         sleepTimerDuration = null,
@@ -945,6 +1100,7 @@ private fun PlayerScreenPreview_IsNotPlaying_NotExpanded() {
                 expandProgress = 0f,
                 state =
                     PlayerViewState(
+                        episode = episode(),
                         playingState = PlayingState.NOT_PLAYING,
                         sleepTimer = SleepTimer.None,
                         sleepTimerDuration = null,
@@ -984,6 +1140,7 @@ private fun PlayerScreenPreview_IsPlaying_Expanded() {
                 expandProgress = 1f,
                 state =
                     PlayerViewState(
+                        episode = episode(),
                         playingState = PlayingState.PLAYING,
                         sleepTimer = SleepTimer.None,
                         sleepTimerDuration = null,
@@ -1022,6 +1179,7 @@ private fun PlayerScreenPreview_IsNotPlaying_Expanded() {
             expandProgress = 1f,
             state =
                 PlayerViewState(
+                    episode = episode(),
                     playingState = PlayingState.NOT_PLAYING,
                     sleepTimer = SleepTimer.None,
                     sleepTimerDuration = null,

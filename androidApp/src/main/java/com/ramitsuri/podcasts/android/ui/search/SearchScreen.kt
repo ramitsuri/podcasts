@@ -55,6 +55,7 @@ import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
 import com.ramitsuri.podcasts.android.ui.components.PodcastInfoItem
 import com.ramitsuri.podcasts.android.ui.components.TopAppBar
 import com.ramitsuri.podcasts.android.ui.components.podcast
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.Podcast
 import com.ramitsuri.podcasts.model.ui.SearchResult
 import com.ramitsuri.podcasts.model.ui.SearchViewState
@@ -266,7 +267,7 @@ private fun SearchResults(
                 PodcastInfoItem(it, onClick = onPodcastClicked)
             }
             item {
-                Spacer(modifier = Modifier.height(128.dp))
+                Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
             }
         }
     } else {

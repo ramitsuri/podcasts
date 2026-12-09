@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,8 +33,10 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,7 +46,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -51,8 +53,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -62,7 +62,6 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.composables.core.BottomSheet
 import com.composables.core.SheetDetent
-import com.composables.core.SheetDetent.Companion.FullyExpanded
 import com.composables.core.rememberBottomSheetState
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.backuprestore.BackupRestoreScreen
@@ -85,6 +84,13 @@ import com.ramitsuri.podcasts.android.ui.review.YearEndReviewScreen
 import com.ramitsuri.podcasts.android.ui.search.SearchScreen
 import com.ramitsuri.podcasts.android.ui.settings.SettingsScreen
 import com.ramitsuri.podcasts.android.ui.subscriptions.SubscriptionsScreen
+import com.ramitsuri.podcasts.android.ui.utils.DockBottomMargin
+import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
+import com.ramitsuri.podcasts.android.ui.utils.DockHorizontalInset
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
+import com.ramitsuri.podcasts.android.ui.utils.resolveBottomDockPadding
+import com.ramitsuri.podcasts.android.ui.utils.resolveBottomSheetPeekHeight
+import com.ramitsuri.podcasts.android.ui.utils.resolveSnackbarBottomPadding
 import com.ramitsuri.podcasts.navigation.Navigator
 import com.ramitsuri.podcasts.navigation.Route
 import com.ramitsuri.podcasts.navigation.Route.BackupRestore
@@ -120,6 +126,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import kotlin.math.roundToInt
 
 @Composable
 fun NavGraph(
@@ -127,16 +134,23 @@ fun NavGraph(
     navigator: Navigator,
 ) {
     val context = LocalContext.current
-    var bottomPadding by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    var bottomSheetPeekHeight by remember { mutableStateOf(0.dp) }
     val bottomSheetDetentPeek =
         SheetDetent(identifier = "peek") { _, _ ->
-            bottomPadding
+            bottomSheetPeekHeight
+        }
+    val fullyExpandedDetent =
+        remember {
+            SheetDetent(identifier = "expanded") { containerHeight, _ ->
+                containerHeight
+            }
         }
 
     val bottomSheetState =
         rememberBottomSheetState(
             initialDetent = bottomSheetDetentPeek,
-            detents = listOf(bottomSheetDetentPeek, FullyExpanded),
+            detents = listOf(bottomSheetDetentPeek, fullyExpandedDetent),
         )
     val sheetExpandProgress =
         if (bottomSheetState.isIdle && bottomSheetState.currentDetent == bottomSheetDetentPeek) {
@@ -152,7 +166,7 @@ fun NavGraph(
     fun expandOrCollapsePlayer(expand: Boolean) {
         coroutineScope.launch {
             if (expand) {
-                bottomSheetState.animateTo(FullyExpanded)
+                bottomSheetState.animateTo(fullyExpandedDetent)
             } else {
                 bottomSheetState.animateTo(bottomSheetDetentPeek)
             }
@@ -161,7 +175,39 @@ fun NavGraph(
 
     var scrollToTop by remember { mutableStateOf(false) }
 
-    var navBarHeight by remember { mutableIntStateOf(0) }
+    val playerViewModel =
+        viewModel<PlayerViewModel>(
+            factory = PlayerViewModel.factory(),
+        )
+    val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+    val bottomSheetVisible = playerState.hasEverBeenPlayed && canShowPlayer
+
+    var navBarFootprintPx by remember { mutableIntStateOf(0) }
+    var miniPlayerPeekHeightPx by remember { mutableIntStateOf(0) }
+    val effectiveNavBarFootprintDp =
+        if (canShowBottomNav) {
+            with(density) { navBarFootprintPx.toDp() }
+        } else {
+            0.dp
+        }
+    val miniPlayerPeekHeightDp = with(density) { miniPlayerPeekHeightPx.toDp() }
+    val navigationBarsBottomPadding =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    bottomSheetPeekHeight =
+        resolveBottomSheetPeekHeight(
+            bottomSheetVisible = bottomSheetVisible,
+            navBarFootprint = effectiveNavBarFootprintDp,
+            miniPlayerPeekHeight = miniPlayerPeekHeightDp,
+        )
+    val dockBottomPadding =
+        resolveBottomDockPadding(
+            canShowBottomNav = canShowBottomNav,
+            bottomSheetVisible = bottomSheetVisible,
+            navigationBarsBottomPadding = navigationBarsBottomPadding,
+            navBarFootprint = effectiveNavBarFootprintDp,
+            miniPlayerPeekHeight = miniPlayerPeekHeightDp,
+        )
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier =
@@ -170,37 +216,48 @@ fun NavGraph(
         bottomBar = {
             AnimatedVisibility(
                 visible = canShowBottomNav,
-                enter = slideInVertically { navBarHeight },
-                exit = slideOutVertically { navBarHeight },
+                enter = slideInVertically { navBarFootprintPx },
+                exit = slideOutVertically { navBarFootprintPx },
             ) {
-                BottomNavBar(
+                Box(
                     modifier =
                         Modifier
+                            .fillMaxWidth()
                             .onGloballyPositioned {
-                                navBarHeight = it.size.height
+                                navBarFootprintPx = it.size.height
                             }
-                            .offset { IntOffset(x = 0, navBarHeight.times(sheetExpandProgress).toInt()) },
-                    selectedNavDestination = navigator.currentDestination,
-                    onHomeTabClicked = {
-                        if (!navigator.navigateToMainDestination(BottomNavItem.HOME)) {
-                            scrollToTop = true
-                        }
-                    },
-                    onExploreClicked = {
-                        navigator.navigateToMainDestination(BottomNavItem.EXPLORE)
-                    },
-                    onLibraryClicked = {
-                        navigator.navigateToMainDestination(BottomNavItem.LIBRARY)
-                    },
-                )
+                            .offset {
+                                IntOffset(
+                                    x = 0,
+                                    y = (navBarFootprintPx * sheetExpandProgress).roundToInt(),
+                                )
+                            }
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(
+                                start = DockHorizontalInset,
+                                end = DockHorizontalInset,
+                                bottom = DockBottomMargin,
+                            ),
+                ) {
+                    BottomNavBar(
+                        hasMiniPlayer = bottomSheetVisible,
+                        selectedNavDestination = navigator.currentDestination,
+                        onHomeTabClicked = {
+                            if (!navigator.navigateToMainDestination(BottomNavItem.HOME)) {
+                                scrollToTop = true
+                            }
+                        },
+                        onExploreClicked = {
+                            navigator.navigateToMainDestination(BottomNavItem.EXPLORE)
+                        },
+                        onLibraryClicked = {
+                            navigator.navigateToMainDestination(BottomNavItem.LIBRARY)
+                        },
+                    )
+                }
             }
         },
-    ) { innerPadding ->
-        val playerViewModel =
-            viewModel<PlayerViewModel>(
-                factory = PlayerViewModel.factory(),
-            )
-        val playerState by playerViewModel.state.collectAsStateWithLifecycle()
+    ) { _ ->
         val snackbarHostState = remember { SnackbarHostState() }
         LaunchedEffect(playerViewModel, snackbarHostState) {
             playerViewModel.errors.collectLatest {
@@ -221,16 +278,6 @@ fun NavGraph(
                 snackbarHostState.currentSnackbarData?.dismiss()
             }
         }
-        var peekHeightPx by remember { mutableIntStateOf(0) }
-        val bottomSheetVisible = playerState.hasEverBeenPlayed && canShowPlayer
-        bottomPadding =
-            if (bottomSheetVisible) {
-                with(LocalDensity.current) {
-                    innerPadding.calculateBottomPadding() + peekHeightPx.toDp()
-                }
-            } else {
-                0.dp
-            }
 
         val entryProvider: (Route) -> NavEntry<Route> =
             entryProvider {
@@ -666,175 +713,169 @@ fun NavGraph(
                 }
             }
 
-        Box(modifier = modifier.fillMaxSize()) {
-            NavDisplay(
-                backStack = navigator.backstack,
-                entryProvider = entryProvider,
-                onBack = { navigator.goBack() },
-                entryDecorators =
-                    listOf(
-                        rememberSaveableStateHolderNavEntryDecorator(),
-                        rememberViewModelStoreNavEntryDecorator(),
-                    ),
-                modifier =
-                    Modifier
-                        .padding(
-                            top = innerPadding.calculateTopPadding(),
-                            bottom =
-                                if (bottomSheetVisible) {
-                                    with(LocalDensity.current) {
-                                        peekHeightPx.toDp()
-                                    }
-                                } else {
-                                    innerPadding.calculateBottomPadding()
-                                },
+        CompositionLocalProvider(LocalBottomDockPadding provides dockBottomPadding) {
+            Box(modifier = modifier.fillMaxSize()) {
+                NavDisplay(
+                    backStack = navigator.backstack,
+                    entryProvider = entryProvider,
+                    onBack = { navigator.goBack() },
+                    entryDecorators =
+                        listOf(
+                            rememberSaveableStateHolderNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(),
                         ),
-            )
-
-            if (sheetExpandProgress != 0f) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.5f.times(sheetExpandProgress)))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { expandOrCollapsePlayer(expand = false) },
-                            ),
                 )
-            }
-            val cornerDp = 24.dp.times(sheetExpandProgress)
-            BottomSheet(
-                state = bottomSheetState,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(topStart = cornerDp, topEnd = cornerDp)),
-            ) {
-                if (bottomSheetVisible) {
-                    Column(
+
+                if (sheetExpandProgress != 0f) {
+                    Box(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        PlayerScreen(
-                            expandProgress = sheetExpandProgress,
-                            state = playerState,
-                            onNotExpandedHeightKnown = {
-                                peekHeightPx = it
-                            },
-                            onEpisodeTitleClicked = {
-                                expandOrCollapsePlayer(expand = false)
-                                val episodeId = playerState.episodeId
-                                val podcastId = playerState.podcastId
-                                if (episodeId != null && podcastId != null) {
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.5f.times(sheetExpandProgress)))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { expandOrCollapsePlayer(expand = false) },
+                                ),
+                    )
+                }
+                BottomSheet(
+                    state = bottomSheetState,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (bottomSheetVisible) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            PlayerScreen(
+                                expandProgress = sheetExpandProgress,
+                                state = playerState,
+                                navBarFootprint = effectiveNavBarFootprintDp,
+                                onNotExpandedHeightKnown = {
+                                    miniPlayerPeekHeightPx = it
+                                },
+                                onEpisodeTitleClicked = {
+                                    expandOrCollapsePlayer(expand = false)
+                                    val episodeId = playerState.episodeId
+                                    val podcastId = playerState.podcastId
+                                    if (episodeId != null && podcastId != null) {
+                                        navigator.navigate(
+                                            EpisodeDetails(episodeId, podcastId),
+                                        )
+                                    }
+                                },
+                                onPodcastNameClicked = {
+                                    expandOrCollapsePlayer(expand = false)
+                                    val id = playerState.podcastId
+                                    if (id != null) {
+                                        navigator.navigate(
+                                            PodcastDetails(id, false),
+                                        )
+                                    }
+                                },
+                                onGoToQueueClicked = {
+                                    expandOrCollapsePlayer(expand = false)
                                     navigator.navigate(
-                                        EpisodeDetails(episodeId, podcastId),
+                                        Queue,
                                     )
-                                }
-                            },
-                            onPodcastNameClicked = {
-                                expandOrCollapsePlayer(expand = false)
-                                val id = playerState.podcastId
-                                if (id != null) {
-                                    navigator.navigate(
-                                        PodcastDetails(id, false),
-                                    )
-                                }
-                            },
-                            onGoToQueueClicked = {
-                                expandOrCollapsePlayer(expand = false)
-                                navigator.navigate(
-                                    Queue,
-                                )
-                            },
-                            onReplayClicked = playerViewModel::onReplayRequested,
-                            onPauseClicked = playerViewModel::onPauseClicked,
-                            onPlayClicked = playerViewModel::onPlayClicked,
-                            onSkipClicked = playerViewModel::onSkipRequested,
-                            onSeekValueChange = playerViewModel::onSeekRequested,
-                            onPlaybackSpeedSet = playerViewModel::onSpeedChangeRequested,
-                            onToggleTrimSilence = playerViewModel::toggleTrimSilence,
-                            onTimerDecrement = playerViewModel::onSleepTimerDecreaseRequested,
-                            onTimerIncrement = playerViewModel::onSleepTimerIncreaseRequested,
-                            onTimerCanceled = playerViewModel::onSleepTimerCancelRequested,
-                            onEndOfEpisodeTimerSet = playerViewModel::onSleepTimerEndOfEpisodeRequested,
-                            onCustomTimerSet = playerViewModel::onSleepTimerCustomRequested,
-                            onNotExpandedPlayerClicked = {
-                                expandOrCollapsePlayer(expand = true)
-                            },
-                            onFavoriteClicked = playerViewModel::onFavoriteClicked,
-                            onNotFavoriteClicked = playerViewModel::onNotFavoriteClicked,
-                        )
+                                },
+                                onReplayClicked = playerViewModel::onReplayRequested,
+                                onPauseClicked = playerViewModel::onPauseClicked,
+                                onPlayClicked = playerViewModel::onPlayClicked,
+                                onSkipClicked = playerViewModel::onSkipRequested,
+                                onSeekValueChange = playerViewModel::onSeekRequested,
+                                onPlaybackSpeedSet = playerViewModel::onSpeedChangeRequested,
+                                onToggleTrimSilence = playerViewModel::toggleTrimSilence,
+                                onTimerDecrement = playerViewModel::onSleepTimerDecreaseRequested,
+                                onTimerIncrement = playerViewModel::onSleepTimerIncreaseRequested,
+                                onTimerCanceled = playerViewModel::onSleepTimerCancelRequested,
+                                onEndOfEpisodeTimerSet = playerViewModel::onSleepTimerEndOfEpisodeRequested,
+                                onCustomTimerSet = playerViewModel::onSleepTimerCustomRequested,
+                                onNotExpandedPlayerClicked = {
+                                    expandOrCollapsePlayer(expand = true)
+                                },
+                                onFavoriteClicked = playerViewModel::onFavoriteClicked,
+                                onNotFavoriteClicked = playerViewModel::onNotFavoriteClicked,
+                            )
+                        }
                     }
                 }
-            }
-            BackHandler(sheetExpandProgress == 1f) {
-                expandOrCollapsePlayer(false)
-            }
-            val collapsedSnackbarPadding =
-                if (bottomSheetVisible) {
-                    bottomPadding
-                } else {
-                    innerPadding.calculateBottomPadding()
+                BackHandler(sheetExpandProgress == 1f) {
+                    expandOrCollapsePlayer(false)
                 }
-            val expandedSnackbarPadding =
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            bottom =
-                                lerp(
-                                    collapsedSnackbarPadding,
-                                    expandedSnackbarPadding,
-                                    sheetExpandProgress,
-                                ),
-                        ),
-            )
+                val snackbarBottomPadding =
+                    resolveSnackbarBottomPadding(
+                        dockBottomPadding = dockBottomPadding,
+                        expandedNavigationBarsBottomPadding = navigationBarsBottomPadding,
+                        sheetExpandProgress = sheetExpandProgress,
+                    )
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = snackbarBottomPadding),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun BottomNavBar(
+    hasMiniPlayer: Boolean,
     selectedNavDestination: Route?,
     onHomeTabClicked: () -> Unit,
     onExploreClicked: () -> Unit,
     onLibraryClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    NavigationBar(
-        modifier = modifier,
-    ) {
-        BottomNavItem.entries.forEach { item ->
-            val selected = selectedNavDestination == item.route
-            NavBarItem(
-                icon = {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.icon,
-                        contentDescription = stringResource(id = item.labelRes),
-                    )
-                },
-                label = {
-                    Text(
-                        stringResource(item.labelRes),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
-                    )
-                },
-                selected = selected,
-                onClick = {
-                    when (item) {
-                        BottomNavItem.HOME -> onHomeTabClicked()
-                        BottomNavItem.EXPLORE -> onExploreClicked()
-                        BottomNavItem.LIBRARY -> onLibraryClicked()
-                    }
-                },
+    val navBarShape =
+        if (hasMiniPlayer) {
+            RoundedCornerShape(
+                topStart = 0.dp,
+                topEnd = 0.dp,
+                bottomStart = DockCornerRadius,
+                bottomEnd = DockCornerRadius,
             )
+        } else {
+            RoundedCornerShape(DockCornerRadius)
+        }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = navBarShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 6.dp,
+    ) {
+        NavigationBar(
+            containerColor = Color.Transparent,
+            windowInsets = WindowInsets(0, 0, 0, 0),
+        ) {
+            BottomNavItem.entries.forEach { item ->
+                val selected = selectedNavDestination == item.route
+                NavBarItem(
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.icon,
+                            contentDescription = stringResource(id = item.labelRes),
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(item.labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    },
+                    selected = selected,
+                    onClick = {
+                        when (item) {
+                            BottomNavItem.HOME -> onHomeTabClicked()
+                            BottomNavItem.EXPLORE -> onExploreClicked()
+                            BottomNavItem.LIBRARY -> onLibraryClicked()
+                        }
+                    },
+                )
+            }
         }
     }
 }

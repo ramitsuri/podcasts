@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -90,6 +91,7 @@ import com.ramitsuri.podcasts.android.ui.components.SwitchState
 import com.ramitsuri.podcasts.android.ui.components.TopAppBar
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.components.podcast
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.EpisodeSortOrder
@@ -143,7 +145,7 @@ fun PodcastDetailsScreen(
             )
         }
     }
-    Column(modifier = modifier) {
+    Column(modifier = modifier.fillMaxSize()) {
         val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
         TopAppBar(onBack = onBack, scrollBehavior = scrollBehavior)
         val podcastWithEpisodes = state.podcastWithEpisodes
@@ -303,7 +305,7 @@ private fun PodcastDetails(
             }
         }
         item {
-            Spacer(modifier = Modifier.height(128.dp))
+            Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
         }
     }
 }

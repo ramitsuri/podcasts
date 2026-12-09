@@ -59,6 +59,7 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
 import com.ramitsuri.podcasts.android.ui.components.TopAppBar
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.isVisible
 import com.ramitsuri.podcasts.android.utils.friendlyFetchDateTime
 import com.ramitsuri.podcasts.model.RemoveDownloadsAfter
@@ -143,7 +144,8 @@ fun SettingsScreen(
             Spacer(
                 modifier =
                     Modifier
-                        .height(128.dp)
+                        .fillMaxWidth()
+                        .height(LocalBottomDockPadding.current.coerceAtLeast(1.dp))
                         .isVisible {
                             // Marking it seen here because even items behind player and bottom nav bar are considered
                             // visible. So if spacer (which is at the bottom of screen) is seen, widget item definitely was

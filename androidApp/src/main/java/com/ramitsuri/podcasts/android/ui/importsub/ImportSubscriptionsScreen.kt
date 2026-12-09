@@ -35,6 +35,7 @@ import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
 import com.ramitsuri.podcasts.android.ui.components.PodcastInfo
 import com.ramitsuri.podcasts.android.ui.components.PodcastInfoItem
 import com.ramitsuri.podcasts.android.ui.components.podcast
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -125,7 +126,12 @@ fun ImportSubscriptionsScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(8.dp),
+                    .padding(
+                        start = 8.dp,
+                        top = 8.dp,
+                        end = 8.dp,
+                        bottom = 8.dp + LocalBottomDockPadding.current,
+                    ),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

@@ -61,6 +61,7 @@ import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.TopAppBar
 import com.ramitsuri.podcasts.android.ui.components.episode
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
@@ -176,7 +177,7 @@ fun QueueScreen(
                         )
                     }
                     item {
-                        Spacer(modifier = Modifier.height(128.dp))
+                        Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
                     }
                 }
             }

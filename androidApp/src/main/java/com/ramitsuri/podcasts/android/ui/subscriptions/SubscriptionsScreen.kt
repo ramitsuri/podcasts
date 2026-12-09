@@ -37,6 +37,7 @@ import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.TopAppBar
 import com.ramitsuri.podcasts.android.ui.components.podcast
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.Podcast
 import com.ramitsuri.podcasts.model.ui.SubscriptionsViewState
 
@@ -59,6 +60,7 @@ fun SubscriptionsScreen(
             label = stringResource(id = R.string.subscriptions),
             scrollBehavior = scrollBehavior,
         )
+        val bottomDockPadding = LocalBottomDockPadding.current
         if (state.subscribedPodcasts.isEmpty()) {
             SubscriptionsEmpty()
         } else {
@@ -73,7 +75,7 @@ fun SubscriptionsScreen(
                 items(items = state.subscribedPodcasts, key = { it.id }) { podcast ->
                     SubscribedPodcastItem(podcast = podcast, onClicked = { onPodcastClicked(it.id) })
                 }
-                fullWidthSpacer(height = 128.dp)
+                fullWidthSpacer(height = bottomDockPadding)
             }
         }
     }

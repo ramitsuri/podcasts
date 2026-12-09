@@ -30,6 +30,7 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.CenteredTitleTopAppBar
 import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
+import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.ui.LibraryViewState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,7 +85,7 @@ fun LibraryScreen(
             onClick = onHistoryClicked,
         )
         ColoredHorizontalDivider()
-        Spacer(modifier = Modifier.height(128.dp))
+        Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
     }
 }
 
