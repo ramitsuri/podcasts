@@ -78,6 +78,7 @@ import com.ramitsuri.podcasts.android.ui.importsub.ImportSubscriptionsViewModel
 import com.ramitsuri.podcasts.android.ui.library.LibraryScreen
 import com.ramitsuri.podcasts.android.ui.library.queue.QueueScreen
 import com.ramitsuri.podcasts.android.ui.player.PlayerScreen
+import com.ramitsuri.podcasts.android.ui.player.PlayerShareAction
 import com.ramitsuri.podcasts.android.ui.player.PlayerViewModel
 import com.ramitsuri.podcasts.android.ui.podcast.PodcastDetailsScreen
 import com.ramitsuri.podcasts.android.ui.review.YearEndReviewScreen
@@ -91,7 +92,9 @@ import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.resolveBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.resolveBottomSheetPeekHeight
 import com.ramitsuri.podcasts.android.ui.utils.resolveSnackbarBottomPadding
+import com.ramitsuri.podcasts.android.utils.sharePodcast
 import com.ramitsuri.podcasts.navigation.Navigator
+import com.ramitsuri.podcasts.navigation.sharePodcastInfo
 import com.ramitsuri.podcasts.navigation.Route
 import com.ramitsuri.podcasts.navigation.Route.BackupRestore
 import com.ramitsuri.podcasts.navigation.Route.Downloads
@@ -181,6 +184,16 @@ fun NavGraph(
         )
     val playerState by playerViewModel.state.collectAsStateWithLifecycle()
     val bottomSheetVisible = playerState.hasEverBeenPlayed && canShowPlayer
+    var showPlayerShareChooser by remember { mutableStateOf(false) }
+    LaunchedEffect(playerViewModel) {
+        playerViewModel.shareActions.collect { action ->
+            val shareInfo = playerViewModel.state.value.episode.sharePodcastInfo() ?: return@collect
+            when (action) {
+                PlayerShareAction.ShowChooser -> showPlayerShareChooser = true
+                PlayerShareAction.SystemShare -> context.sharePodcast(shareInfo)
+            }
+        }
+    }
 
     var navBarFootprintPx by remember { mutableIntStateOf(0) }
     var miniPlayerPeekHeightPx by remember { mutableIntStateOf(0) }
@@ -751,8 +764,12 @@ fun NavGraph(
                                 expandProgress = sheetExpandProgress,
                                 state = playerState,
                                 navBarFootprint = effectiveNavBarFootprintDp,
+                                showShareChooser = showPlayerShareChooser,
                                 onNotExpandedHeightKnown = {
                                     miniPlayerPeekHeightPx = it
+                                },
+                                onCollapseClicked = {
+                                    expandOrCollapsePlayer(expand = false)
                                 },
                                 onEpisodeTitleClicked = {
                                     expandOrCollapsePlayer(expand = false)
@@ -779,6 +796,8 @@ fun NavGraph(
                                         Queue,
                                     )
                                 },
+                                onShareClicked = playerViewModel::onShareClicked,
+                                onDismissShareChooser = { showPlayerShareChooser = false },
                                 onReplayClicked = playerViewModel::onReplayRequested,
                                 onPauseClicked = playerViewModel::onPauseClicked,
                                 onPlayClicked = playerViewModel::onPlayClicked,

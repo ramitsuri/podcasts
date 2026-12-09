@@ -22,10 +22,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -39,6 +38,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +53,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import com.ramitsuri.podcasts.android.ui.LocalExtendedTypography
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.contract
@@ -68,22 +70,29 @@ import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private const val SLIDER_HEIGHT_MULTIPLIER = 6
+private val MinSliderHeight = 24.dp
+private val MinThumbWidth = 6.dp
+private val ThumbExtraWidth = 2.dp
+
 // Copied from https://github.com/saket/squiggly-slider/tree/trunk
 @Composable
 @ExperimentalMaterial3Api
 fun SquigglySlider(
     value: Float,
     onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
     textStart: String = "",
     textEnd: String = "",
+    textStyle: TextStyle = LocalExtendedTypography.current.monoSmall,
+    textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     colors: SliderColors = SliderDefaults.colors(),
     squigglesSpec: SquigglySlider.SquigglesSpec = SquigglySlider.SquigglesSpec(),
     squigglesAnimator: SquigglySlider.SquigglesAnimator = SquigglySlider.rememberSquigglesAnimator(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val sliderHeight = (squigglesSpec.strokeWidth * 5).coerceAtLeast(16.dp)
-    val textOffset = sliderHeight + 16.dp
-    Box {
+    val sliderHeight = (squigglesSpec.strokeWidth * SLIDER_HEIGHT_MULTIPLIER).coerceAtLeast(MinSliderHeight)
+    Column(modifier = modifier.fillMaxWidth()) {
         Slider(
             value = value,
             onValueChange = onValueChange,
@@ -95,9 +104,10 @@ fun SquigglySlider(
                     colors = colors,
                     thumbSize =
                         DpSize(
-                            width = squigglesSpec.strokeWidth.coerceAtLeast(4.dp),
+                            width = (squigglesSpec.strokeWidth + ThumbExtraWidth).coerceAtLeast(MinThumbWidth),
                             height = sliderHeight,
                         ),
+                    shape = CircleShape,
                 )
             },
             track = { sliderState ->
@@ -110,17 +120,22 @@ fun SquigglySlider(
                 )
             },
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = textStart,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.offset(y = textOffset),
-            )
-            Text(
-                text = textEnd,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.offset(y = textOffset),
-            )
+        if (textStart.isNotEmpty() || textEnd.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = textStart,
+                    style = textStyle,
+                    color = textColor,
+                )
+                Text(
+                    text = textEnd,
+                    style = textStyle,
+                    color = textColor,
+                )
+            }
         }
     }
 }
@@ -162,8 +177,8 @@ object SquigglySlider {
         colors: SliderColors,
         modifier: Modifier = Modifier,
         enabled: Boolean = true,
-        thumbSize: DpSize = DpSize(width = 4.dp, height = 16.dp),
-        shape: Shape = RoundedCornerShape(4.dp),
+        thumbSize: DpSize = DpSize(width = 6.dp, height = 24.dp),
+        shape: Shape = CircleShape,
     ) {
         Box(
             modifier = modifier.sizeIn(minWidth = 20.dp, minHeight = 20.dp),
@@ -265,7 +280,15 @@ object SquigglySlider {
     }
 
     @Composable
-    fun rememberSquigglesAnimator(duration: Duration = 4.seconds): SquigglesAnimator {
+    fun rememberSquigglesAnimator(
+        duration: Duration = 4.seconds,
+        enabled: Boolean = true,
+    ): SquigglesAnimator {
+        if (!enabled) {
+            return remember {
+                SquigglesAnimator(mutableFloatStateOf(0f))
+            }
+        }
         val animationProgress =
             rememberInfiniteTransition(label = "Infinite squiggles").animateFloat(
                 initialValue = 0f,
@@ -277,7 +300,7 @@ object SquigglySlider {
                     ),
                 label = "Squiggles",
             )
-        return remember {
+        return remember(animationProgress) {
             SquigglesAnimator(animationProgress)
         }
     }

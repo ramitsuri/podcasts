@@ -69,6 +69,13 @@
     <string name="player_sleep_timer_five_min">5 min</string>
     <string name="player_sleep_timer_to_episode_completion">to episode completion</string>
     <string name="player_sleep_timer_minutes">min</string>
+    <string name="player_sleep_timer_minus_five_min">-5m</string>
+    <string name="player_sleep_timer_plus_five_min">+5m</string>
+    <string name="player_sleep_timer_decrease_five">Decrease sleep timer by 5 minutes</string>
+    <string name="player_sleep_timer_increase_five">Increase sleep timer by 5 minutes</string>
+    <string name="player_collapse">Collapse player</string>
+    <string name="player_casting">Casting</string>
+    <string name="player_playback_speed_label">Playback speed %1$s</string>
     <string name="player_playback_error">Playback failed</string>
     <string name="retry">Retry</string>
 

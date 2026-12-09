@@ -20,6 +20,8 @@ import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toLocalDateTime
 import java.time.Duration
 import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.time.Duration as KotlinDuration
 
 @Composable
 fun friendlyPublishDate(
@@ -95,6 +97,20 @@ fun friendlyFetchDateTime(
         .format(format)
 }
 
+internal fun KotlinDuration.formatHoursMinutesSeconds(): String {
+    val safeSeconds = inWholeSeconds.coerceAtLeast(0L)
+    val hours = safeSeconds / SECONDS_PER_HOUR
+    val minutes = (safeSeconds / SECONDS_PER_MINUTE) % SECONDS_PER_MINUTE
+    val seconds = safeSeconds % SECONDS_PER_MINUTE
+    return if (hours == 0L) {
+        String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    } else {
+        String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+}
+
+private const val SECONDS_PER_MINUTE = 60L
+private const val SECONDS_PER_HOUR = 3600L
 private const val MINUTES_PER_HOUR = 60L
 private const val ZERO_MINUTES = 0L
 

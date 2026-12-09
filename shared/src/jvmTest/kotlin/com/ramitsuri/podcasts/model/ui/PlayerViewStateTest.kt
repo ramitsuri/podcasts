@@ -4,11 +4,17 @@ import com.ramitsuri.podcasts.model.DownloadStatus
 import com.ramitsuri.podcasts.model.Episode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 class PlayerViewStateTest {
+    @Test
+    fun defaultsAllowSharingToNotificationJournalToFalse() {
+        assertFalse(PlayerViewState().allowSharingToNotificationJournal)
+    }
+
     @Test
     fun usesLivePositionMsForPlayedRemainingAndProgress() {
         val state =

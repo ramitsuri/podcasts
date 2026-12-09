@@ -1,64 +1,61 @@
 package com.ramitsuri.podcasts.android.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.FastForward
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+private const val TOTAL_SPEED_ITEMS = 26
+private const val MIN_SPEED_TENTHS = 5
+private const val SPEED_TENTHS_DIVISOR = 10
+private const val MAJOR_TICK_INTERVAL = 5
+private val SpeedPresets = listOf(8, 10, 12, 15, 20)
+
 /**
+ * Playback speed bottom sheet content with snap-scrolling tick ruler, presets, and trim silence.
+ *
  * @param selectedValue The selected playback speed times ten so that it can be represented as integer.
  */
 @Composable
@@ -69,23 +66,23 @@ fun SpeedControl(
     onTrimSilence: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = fromIntSpeedToIndex(selectedValue))
-    var initialScrollDone by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        listState.animateScrollToItem(fromIntSpeedToIndex(selectedValue))
-        initialScrollDone = true
-    }
-
-    var speedLabel by remember {
-        mutableStateOf(
-            indexToSpeedForDisplay(
-                fromIntSpeedToIndex(selectedValue),
-                showX = true,
-            ),
-        )
-    }
+    val initialIndex = fromIntSpeedToIndex(selectedValue)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    var currentIndex by remember { mutableIntStateOf(initialIndex) }
+    val speedLabel = indexToSpeedForDisplay(index = currentIndex, showX = true)
+    val selectedIntSpeed = fromIndexToIntSpeed(currentIndex)
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(listState) {
+        snapshotFlow { currentIndex to listState.isScrollInProgress }
+            .filter { (_, isScrolling) -> !isScrolling }
+            .map { (index, _) -> index }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { settledIndex ->
+                onSpeedSet(fromIndexToIntSpeed(settledIndex))
+            }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -93,266 +90,172 @@ fun SpeedControl(
     ) {
         Text(
             text = stringResource(R.string.player_playback_speed),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = speedLabel,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(8.dp))
         Icon(
             imageVector = Icons.Default.ArrowDropDown,
             contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        SpeedSlider(
-            provideHapticFeedback = initialScrollDone,
+        Spacer(modifier = Modifier.height(4.dp))
+        TickRuler(
             listState = listState,
-            onIndexSet = {
-                speedLabel = indexToSpeedForDisplay(it, showX = true)
-                onSpeedSet(fromIndexToIntSpeed(it))
-            },
+            initialIndex = initialIndex,
+            totalItems = TOTAL_SPEED_ITEMS,
+            isMajorTick = { index -> index % MAJOR_TICK_INTERVAL == 0 },
+            tickLabel = { index -> indexToSpeedForDisplay(index) },
+            onIndexChanged = { index -> currentIndex = index },
         )
-        Spacer(modifier = Modifier.height(32.dp))
-
-        fun setSpeed(speed: Int) {
-            coroutineScope.launch {
-                listState.animateScrollToItem(fromIntSpeedToIndex(speed))
-            }
-        }
-
+        Spacer(modifier = Modifier.height(24.dp))
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-            PresetButton(
-                intSpeed = 8,
-                onClick = { setSpeed(it) },
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            PresetButton(
-                intSpeed = 10,
-                onClick = { setSpeed(it) },
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            PresetButton(
-                intSpeed = 12,
-                onClick = { setSpeed(it) },
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            PresetButton(
-                intSpeed = 15,
-                onClick = { setSpeed(it) },
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            PresetButton(
-                intSpeed = 20,
-                onClick = { setSpeed(it) },
-            )
+            SpeedPresets.forEach { preset ->
+                SpeedPresetPill(
+                    intSpeed = preset,
+                    selected = selectedIntSpeed == preset,
+                    onClick = {
+                        coroutineScope.launch {
+                            listState.animateScrollToItem(fromIntSpeedToIndex(preset))
+                        }
+                    },
+                )
+            }
         }
-        Spacer(modifier = Modifier.height(32.dp))
-        Button(
-            icon = if (trimSilence) Icons.Outlined.Check else Icons.Outlined.FastForward,
-            filled = trimSilence,
-            label = stringResource(R.string.player_trim_silence_enable),
-            onClick = onTrimSilence,
+        Spacer(modifier = Modifier.height(20.dp))
+        TrimSilencePill(
+            checked = trimSilence,
+            onToggle = onTrimSilence,
         )
     }
 }
 
 @Composable
-private fun SpeedSlider(
-    modifier: Modifier = Modifier,
-    provideHapticFeedback: Boolean,
-    listState: LazyListState,
-    totalValues: Int = TOTAL_SPEED_ITEMS,
-    onIndexSet: (Int) -> Unit,
-) {
-    val density = LocalDensity.current
-    val view = LocalView.current
-
-    val selectedIndex by remember { derivedStateOf { listState.firstVisibleItemIndex } }
-    LaunchedEffect(selectedIndex) {
-        onIndexSet(selectedIndex)
-    }
-
-    LaunchedEffect(provideHapticFeedback) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .drop(1)
-            .collect { index ->
-                when (index) {
-                    0, listState.layoutInfo.totalItemsCount - 1 -> {
-                        if (provideHapticFeedback) {
-                            view.performHapticFeedback(
-                                HapticFeedbackConstantsCompat.LONG_PRESS,
-                            )
-                        }
-                    }
-
-                    else -> {
-                        if (provideHapticFeedback) {
-                            view.performHapticFeedback(
-                                HapticFeedbackConstantsCompat.CLOCK_TICK,
-                            )
-                        }
-                    }
-                }
-            }
-    }
-
-    var padding by remember { mutableStateOf(0.dp) }
-    var height by remember { mutableStateOf(0.dp) }
-    Column(modifier = modifier) {
-        Box(
-            modifier =
-                Modifier
-                    .onSizeChanged {
-                        padding = with(density) { (it.width / 2).toDp() }
-                        height = with(density) { it.height.toDp() }
-                    }
-                    .fillMaxWidth(),
-        ) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                state = listState,
-                contentPadding = PaddingValues(horizontal = (padding - 13.dp).coerceAtLeast(0.dp)),
-                verticalAlignment = Alignment.CenterVertically,
-                flingBehavior = rememberSnapFlingBehavior(lazyListState = listState),
-            ) {
-                items(totalValues) { index ->
-                    SpeedVerticalLineItem(
-                        label = indexToSpeedForDisplay(index),
-                        showLabel = index % 5 == 0,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PresetButton(
+private fun SpeedPresetPill(
     intSpeed: Int,
-    onClick: (Int) -> Unit,
+    selected: Boolean,
+    onClick: () -> Unit,
 ) {
-    OutlinedButton(
-        onClick = { onClick(intSpeed) },
+    val containerColor =
+        if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val contentColor =
+        if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
         modifier =
             Modifier
-                .size(48.dp)
-                .clip(CircleShape),
-        shape = CircleShape,
-        contentPadding = PaddingValues(0.dp),
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick),
     ) {
-        Text(
-            text = intSpeedToSpeedForDisplay(speed = intSpeed, showX = false),
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = intSpeedToSpeedForDisplay(speed = intSpeed, showX = false),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = contentColor,
+            )
+        }
     }
 }
 
 @Composable
-private fun Button(
-    icon: ImageVector? = null,
-    label: String,
-    onClick: () -> Unit,
-    filled: Boolean,
+private fun TrimSilencePill(
+    checked: Boolean,
+    onToggle: () -> Unit,
 ) {
-    val content: @Composable RowScope.() -> Unit = {
-        if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.width(8.dp))
+    val containerColor =
+        if (checked) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
         }
-        Text(text = label, color = MaterialTheme.colorScheme.onBackground)
+    val contentColor =
+        if (checked) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier =
+            Modifier
+                .height(40.dp)
+                .clip(CircleShape)
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = { onToggle() },
+                ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = stringResource(R.string.player_trim_silence_enable),
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+            )
+        }
     }
-    val modifier = Modifier.clip(RoundedCornerShape(8.dp))
-    val shape = RoundedCornerShape(8.dp)
-    val contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-    if (filled) {
-        FilledTonalButton(
-            onClick = onClick,
-            modifier = modifier,
-            shape = shape,
-            contentPadding = contentPadding,
-            content = content,
-        )
-    } else {
-        OutlinedButton(
-            onClick = onClick,
-            modifier = modifier,
-            shape = shape,
-            contentPadding = contentPadding,
-            content = content,
-        )
-    }
 }
 
-private fun fromIntSpeedToIndex(speed: Int): Int {
-    return speed - START_ITEM
-}
+internal fun fromIntSpeedToIndex(speed: Int): Int =
+    (speed - MIN_SPEED_TENTHS).coerceIn(0, TOTAL_SPEED_ITEMS - 1)
 
-private fun fromIndexToIntSpeed(index: Int): Int {
-    return START_ITEM + index
-}
+internal fun fromIndexToIntSpeed(index: Int): Int =
+    MIN_SPEED_TENTHS + index.coerceIn(0, TOTAL_SPEED_ITEMS - 1)
 
-private fun indexToSpeedForDisplay(
+internal fun indexToSpeedForDisplay(
     index: Int,
     showX: Boolean = false,
-): String {
-    val speed = fromIndexToIntSpeed(index)
-    return intSpeedToSpeedForDisplay(speed, showX)
-}
+): String = intSpeedToSpeedForDisplay(speed = fromIndexToIntSpeed(index), showX = showX)
 
-private fun intSpeedToSpeedForDisplay(
+internal fun intSpeedToSpeedForDisplay(
     speed: Int,
     showX: Boolean,
-): String {
-    return buildString {
-        append("${speed / 10}.${speed % 10}")
+): String =
+    buildString {
+        append("${speed / SPEED_TENTHS_DIVISOR}.${speed % SPEED_TENTHS_DIVISOR}")
         if (showX) {
             append("x")
         }
     }
-}
-
-@Composable
-private fun SpeedVerticalLineItem(
-    label: String,
-    showLabel: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .height(40.dp)
-                    .width(2.dp)
-                    .background(MaterialTheme.colorScheme.onBackground, shape = CircleShape),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.fillMaxWidth().alpha(if (showLabel) 1f else 0f),
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-private const val TOTAL_SPEED_ITEMS = 26
-private const val START_ITEM = 5
 
 @ThemePreview
 @Composable
@@ -361,7 +264,7 @@ private fun SpeedControlPreview() {
         Column {
             SpeedControl(
                 selectedValue = 10,
-                trimSilence = false,
+                trimSilence = true,
                 onSpeedSet = {},
                 onTrimSilence = {},
                 modifier = Modifier.padding(16.dp),

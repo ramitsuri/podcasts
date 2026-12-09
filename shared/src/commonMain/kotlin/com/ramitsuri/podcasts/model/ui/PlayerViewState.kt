@@ -15,6 +15,7 @@ data class PlayerViewState(
     val trimSilence: Boolean = false,
     val tempPlayProgress: Float? = null,
     val positionMs: Long? = null,
+    val allowSharingToNotificationJournal: Boolean = false,
 ) {
     val episodeId
         get() = episode?.id

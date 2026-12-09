@@ -11,13 +11,16 @@ import com.ramitsuri.podcasts.player.PlaybackCoordinator
 import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.utils.RemoteConfigHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
@@ -25,6 +28,12 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
+
+sealed interface PlayerShareAction {
+    data object SystemShare : PlayerShareAction
+
+    data object ShowChooser : PlayerShareAction
+}
 
 class PlayerViewModel internal constructor(
     private val playbackStateFlow: StateFlow<PlaybackState>,
@@ -41,6 +50,7 @@ class PlayerViewModel internal constructor(
     private val setTrimSilenceAction: suspend (Boolean) -> Unit,
     private val setSleepTimerAction: suspend (SleepTimer) -> Unit,
     private val updateFavoriteAction: suspend (String, Boolean) -> Unit,
+    private val isDevicePrivilegedAction: suspend () -> Boolean = { false },
 ) : ViewModel() {
     constructor(
         playerController: PlayerController,
@@ -49,6 +59,7 @@ class PlayerViewModel internal constructor(
         longLivingScope: CoroutineScope,
         episodesRepository: EpisodesRepository,
         clock: Clock,
+        remoteConfigHelper: RemoteConfigHelper,
     ) : this(
         playbackStateFlow = playbackStateHolder.state,
         positionMsFlow = playbackStateHolder.positionMs,
@@ -64,6 +75,7 @@ class PlayerViewModel internal constructor(
         setTrimSilenceAction = playbackStateHolder::setTrimSilence,
         setSleepTimerAction = playbackStateHolder::setSleepTimer,
         updateFavoriteAction = episodesRepository::updateFavorite,
+        isDevicePrivilegedAction = remoteConfigHelper::isDevicePrivileged,
     )
 
     private val _state = MutableStateFlow(PlayerViewState())
@@ -71,12 +83,24 @@ class PlayerViewModel internal constructor(
 
     val errors: Flow<PlaybackError> = playbackErrorsFlow
 
+    private val _shareActions = Channel<PlayerShareAction>(Channel.BUFFERED)
+    val shareActions: Flow<PlayerShareAction> = _shareActions.receiveAsFlow()
+
     private var updateSeekJob: Job? = null
     private var customSleepTimerJob: Job? = null
+    private var refreshShareConfigJob: Job? = null
+    private var shareClickJob: Job? = null
+    private var latestShareConfigRequestId = 0L
+    private var lastActiveEpisodeId: String? = playbackStateFlow.value.activeEpisode?.id
 
     init {
+        refreshAllowSharingToNotificationJournal()
+
         viewModelScope.launch {
             playbackStateFlow.collect { playbackState ->
+                val newEpisodeId = playbackState.activeEpisode?.id
+                val activeEpisodeChanged = newEpisodeId != lastActiveEpisodeId
+                lastActiveEpisodeId = newEpisodeId
                 _state.update { current ->
                     current.copy(
                         episode = playbackState.activeEpisode,
@@ -88,6 +112,9 @@ class PlayerViewModel internal constructor(
                     )
                 }
                 updateSleepTimerDuration()
+                if (activeEpisodeChanged) {
+                    refreshAllowSharingToNotificationJournal()
+                }
             }
         }
 
@@ -225,6 +252,39 @@ class PlayerViewModel internal constructor(
         }
     }
 
+    fun onShareClicked() {
+        refreshShareConfigJob?.cancel()
+        shareClickJob?.cancel()
+        shareClickJob =
+            viewModelScope.launch {
+                val isPrivileged = fetchAllowSharingToNotificationJournal()
+                _shareActions.send(
+                    if (isPrivileged) {
+                        PlayerShareAction.ShowChooser
+                    } else {
+                        PlayerShareAction.SystemShare
+                    },
+                )
+            }
+    }
+
+    private fun refreshAllowSharingToNotificationJournal() {
+        refreshShareConfigJob?.cancel()
+        refreshShareConfigJob =
+            viewModelScope.launch {
+                fetchAllowSharingToNotificationJournal()
+            }
+    }
+
+    private suspend fun fetchAllowSharingToNotificationJournal(): Boolean {
+        val requestId = ++latestShareConfigRequestId
+        val isPrivileged = isDevicePrivilegedAction()
+        if (requestId == latestShareConfigRequestId) {
+            _state.update { it.copy(allowSharingToNotificationJournal = isPrivileged) }
+        }
+        return isPrivileged
+    }
+
     private fun updateSleepTimerDuration() {
         when (_state.value.sleepTimer) {
             is SleepTimer.Custom -> {
@@ -271,6 +331,7 @@ class PlayerViewModel internal constructor(
                         longLivingScope = get<CoroutineScope>(),
                         episodesRepository = get<EpisodesRepository>(),
                         clock = get<Clock>(),
+                        remoteConfigHelper = get<RemoteConfigHelper>(),
                     ) as T
                 }
             }

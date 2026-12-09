@@ -1,59 +1,64 @@
 package com.ramitsuri.podcasts.android.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.outlined.AddCircle
-import androidx.compose.material.icons.outlined.DoNotDisturbOn
-import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
+import com.ramitsuri.podcasts.android.utils.formatHoursMinutesSeconds
 import com.ramitsuri.podcasts.model.ui.SleepTimer
-import kotlinx.coroutines.flow.drop
-import java.util.Locale
+import kotlinx.coroutines.launch
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
+private const val TOTAL_ITEMS = 18
+private const val INITIAL_SELECTED_MINUTES = 30
+private const val MINUTES_PER_STEP = 5
+private const val MAJOR_TICK_INTERVAL = 5
+private val SleepPresetMinutes = listOf(15, 30, 45)
+
+/**
+ * Sleep timer bottom sheet content for configuring a new timer or adjusting/canceling an active one.
+ */
 @Composable
 fun SleepTimerControl(
     sleepTimer: SleepTimer,
@@ -71,11 +76,12 @@ fun SleepTimerControl(
     ) {
         Text(
             text = stringResource(R.string.player_sleep_timer),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         when (sleepTimer) {
             is SleepTimer.None -> {
@@ -115,16 +121,23 @@ private fun SleepTimerEndOfEpisode(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = sleepTimerDuration.formatted(), style = MaterialTheme.typography.displayMedium)
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
-            stringResource(R.string.player_sleep_timer_to_episode_completion),
-            style = MaterialTheme.typography.bodySmall,
+            text = sleepTimerDuration.formatHoursMinutesSeconds(),
+            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.player_sleep_timer_to_episode_completion),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        SleepTimerActionPill(
+            label = stringResource(R.string.cancel),
             icon = Icons.Outlined.Stop,
-            label = stringResource(R.string.stop),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             onClick = onTimerCanceled,
         )
     }
@@ -138,6 +151,8 @@ private fun SleepTimerCustom(
     onTimerDecrement: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val decreaseLabel = stringResource(R.string.player_sleep_timer_decrease_five)
+    val increaseLabel = stringResource(R.string.player_sleep_timer_increase_five)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.Center,
@@ -145,257 +160,205 @@ private fun SleepTimerCustom(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier.clickable { onTimerDecrement() },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DoNotDisturbOn,
-                    contentDescription = null,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(stringResource(R.string.player_sleep_timer_five_min), style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(modifier = Modifier.width(40.dp))
-            Text(text = sleepTimerDuration.formatted(), style = MaterialTheme.typography.displayMedium)
-            Spacer(modifier = Modifier.width(40.dp))
-            Column(
-                modifier = Modifier.clickable { onTimerIncrement() },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AddCircle,
-                    contentDescription = null,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(stringResource(R.string.player_sleep_timer_five_min), style = MaterialTheme.typography.bodySmall)
-            }
+            SleepTimerActionPill(
+                label = stringResource(R.string.player_sleep_timer_minus_five_min),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tabularNums = true,
+                modifier = Modifier.semantics { contentDescription = decreaseLabel },
+                onClick = onTimerDecrement,
+            )
+            Text(
+                text = sleepTimerDuration.formatHoursMinutesSeconds(),
+                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SleepTimerActionPill(
+                label = stringResource(R.string.player_sleep_timer_plus_five_min),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tabularNums = true,
+                modifier = Modifier.semantics { contentDescription = increaseLabel },
+                onClick = onTimerIncrement,
+            )
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
+        Spacer(modifier = Modifier.height(24.dp))
+        SleepTimerActionPill(
+            label = stringResource(R.string.cancel),
             icon = Icons.Outlined.Stop,
-            label = stringResource(R.string.stop),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             onClick = onTimerCanceled,
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SleepTimerNotSet(
     modifier: Modifier = Modifier,
-    totalValues: Int = TOTAL_ITEMS,
     onEndOfEpisodeTimerSet: () -> Unit,
     onCustomTimerSet: (Int) -> Unit,
 ) {
-    val initialSelectedTime = 30 // In minutes
-
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = fromTimeToIndex(initialSelectedTime))
-    var initialScrollDone by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    val view = LocalView.current
+    val initialIndex = fromSleepMinutesToIndex(INITIAL_SELECTED_MINUTES)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val coroutineScope = rememberCoroutineScope()
 
     val timeUnit = stringResource(R.string.player_sleep_timer_minutes)
-    var sleepTimerLabel by remember {
-        mutableStateOf(
-            indexToTimeForDisplay(
-                index = fromTimeToIndex(initialSelectedTime),
-                unit = timeUnit,
-            ),
-        )
-    }
+    var selectedIndex by remember { mutableIntStateOf(initialIndex) }
+    val selectedMinutes = fromIndexToSleepMinutes(selectedIndex)
+    val sleepTimerLabel = minutesToDisplay(selectedMinutes, unit = timeUnit)
 
-    LaunchedEffect(Unit) {
-        listState.animateScrollToItem(fromTimeToIndex(initialSelectedTime))
-        initialScrollDone = true
-    }
-
-    val selectedIndex by remember { derivedStateOf { listState.firstVisibleItemIndex } }
-    LaunchedEffect(selectedIndex) {
-        sleepTimerLabel = indexToTimeForDisplay(index = selectedIndex, unit = timeUnit)
-    }
-
-    LaunchedEffect(initialScrollDone) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .drop(1)
-            .collect { index ->
-                when (index) {
-                    0, listState.layoutInfo.totalItemsCount - 1 -> {
-                        if (initialScrollDone) {
-                            view.performHapticFeedback(
-                                HapticFeedbackConstantsCompat.LONG_PRESS,
-                            )
-                        }
-                    }
-
-                    else -> {
-                        if (initialScrollDone) {
-                            view.performHapticFeedback(
-                                HapticFeedbackConstantsCompat.CLOCK_TICK,
-                            )
-                        }
-                    }
-                }
-            }
-    }
-
-    var padding by remember { mutableStateOf(0.dp) }
-    var height by remember { mutableStateOf(0.dp) }
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = sleepTimerLabel,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(8.dp))
         Icon(
             imageVector = Icons.Default.ArrowDropDown,
             contentDescription = null,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Box(
-            modifier =
-                Modifier
-                    .onSizeChanged {
-                        padding = with(density) { (it.width / 2).toDp() }
-                        height = with(density) { it.height.toDp() }
-                    }
-                    .fillMaxWidth(),
-        ) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                state = listState,
-                contentPadding = PaddingValues(horizontal = (padding - 13.dp).coerceAtLeast(0.dp)),
-                verticalAlignment = Alignment.CenterVertically,
-                flingBehavior = rememberSnapFlingBehavior(lazyListState = listState),
-            ) {
-                items(totalValues) { index ->
-                    TimerVerticalLineItem(
-                        label = indexToTimeForDisplay(index),
-                        showLabel = index % 5 == 0,
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
-            label = stringResource(R.string.player_sleep_timer_episode_end),
-            onClick = { onEndOfEpisodeTimerSet() },
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Button(
-            icon = Icons.Outlined.PlayArrow,
-            label = stringResource(R.string.start),
-            onClick = { onCustomTimerSet(fromIndexToTime(selectedIndex)) },
-        )
-    }
-}
-
-@Composable
-private fun Button(
-    icon: ImageVector? = null,
-    label: String,
-    onClick: () -> Unit,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        if (icon != null) {
-            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Text(text = label, color = MaterialTheme.colorScheme.onBackground)
-    }
-}
-
-@Composable
-private fun TimerVerticalLineItem(
-    label: String,
-    showLabel: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .height(40.dp)
-                    .width(2.dp)
-                    .background(MaterialTheme.colorScheme.onBackground, shape = CircleShape),
+            tint = MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.fillMaxWidth().alpha(if (showLabel) 1f else 0f),
-            textAlign = TextAlign.Center,
+        TickRuler(
+            listState = listState,
+            initialIndex = initialIndex,
+            totalItems = TOTAL_ITEMS,
+            isMajorTick = { index -> index % MAJOR_TICK_INTERVAL == 0 },
+            tickLabel = { index -> indexToMinutesDisplay(index) },
+            onIndexChanged = { index -> selectedIndex = index },
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SleepPresetMinutes.forEach { presetMinutes ->
+                val isSelected = selectedMinutes == presetMinutes
+                SleepTimerActionPill(
+                    label = minutesToDisplay(presetMinutes, unit = timeUnit),
+                    containerColor =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    contentColor =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    tabularNums = true,
+                    onClick = {
+                        coroutineScope.launch {
+                            listState.animateScrollToItem(fromSleepMinutesToIndex(presetMinutes))
+                        }
+                    },
+                )
+            }
+            SleepTimerActionPill(
+                label = stringResource(R.string.player_sleep_timer_episode_end),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onEndOfEpisodeTimerSet,
+            )
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        SleepTimerActionPill(
+            label = stringResource(R.string.start),
+            icon = Icons.Filled.PlayArrow,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            height = 44.dp,
+            horizontalPadding = 24.dp,
+            onClick = { onCustomTimerSet(selectedMinutes) },
         )
     }
 }
 
-private fun Duration.formatted(): String {
-    val hours = inWholeHours % 24
-    return if (hours == 0L) {
-        String.format(
-            Locale.getDefault(),
-            "%02d:%02d",
-            inWholeMinutes % 60,
-            inWholeSeconds % 60,
-        )
-    } else {
-        String.format(
-            Locale.getDefault(),
-            "%02d:%02d:%02d",
-            hours,
-            inWholeMinutes % 60,
-            inWholeSeconds % 60,
-        )
+@Composable
+private fun SleepTimerActionPill(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    tabularNums: Boolean = false,
+    height: Dp = 40.dp,
+    horizontalPadding: Dp = 16.dp,
+) {
+    val labelStyle =
+        if (tabularNums) {
+            MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+        } else {
+            MaterialTheme.typography.labelLarge
+        }
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier =
+            modifier
+                .height(height)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = labelStyle,
+                color = contentColor,
+            )
+        }
     }
 }
 
-private fun fromTimeToIndex(time: Int): Int {
-    return (time / 5) - 1
-}
+internal fun fromSleepMinutesToIndex(minutes: Int): Int =
+    ((minutes / MINUTES_PER_STEP) - 1).coerceIn(0, TOTAL_ITEMS - 1)
 
-private fun fromIndexToTime(index: Int): Int {
-    return (index + 1) * 5
-}
+internal fun fromIndexToSleepMinutes(index: Int): Int =
+    (index.coerceIn(0, TOTAL_ITEMS - 1) + 1) * MINUTES_PER_STEP
 
-private fun indexToTimeForDisplay(
+private fun indexToMinutesDisplay(
     index: Int,
     unit: String? = null,
-): String {
-    val time = fromIndexToTime(index)
-    return timeToTimeForDisplay(time, unit)
-}
+): String = minutesToDisplay(fromIndexToSleepMinutes(index), unit)
 
-private fun timeToTimeForDisplay(
-    time: Int,
+private fun minutesToDisplay(
+    minutes: Int,
     unit: String?,
-): String {
-    return buildString {
-        append(time)
+): String =
+    buildString {
+        append(minutes)
         if (unit != null) {
             append(" ")
             append(unit)
         }
     }
-}
-
-private const val TOTAL_ITEMS = 18
 
 @ThemePreview
 @Composable
@@ -405,6 +368,25 @@ private fun SleepControlPreview() {
             SleepTimerControl(
                 sleepTimer = SleepTimer.None,
                 sleepTimerDuration = null,
+                onEndOfEpisodeTimerSet = {},
+                onCustomTimerSet = {},
+                onTimerCanceled = {},
+                onTimerIncrement = {},
+                onTimerDecrement = {},
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+}
+
+@ThemePreview
+@Composable
+private fun SleepControlCustomPreview() {
+    PreviewTheme {
+        Column {
+            SleepTimerControl(
+                sleepTimer = SleepTimer.Custom(Instant.fromEpochSeconds(0)),
+                sleepTimerDuration = 18.minutes,
                 onEndOfEpisodeTimerSet = {},
                 onCustomTimerSet = {},
                 onTimerCanceled = {},
