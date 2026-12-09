@@ -39,9 +39,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.podcasts.android.R
+import com.ramitsuri.podcasts.android.ui.LocalExtendedColors
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
-import com.ramitsuri.podcasts.android.ui.greenColor
 import com.ramitsuri.podcasts.android.utils.minutesFormatted
 import com.ramitsuri.podcasts.model.PlayingState
 import kotlin.time.Duration
@@ -93,7 +93,11 @@ fun PlayStateButton(
 
 @Composable
 private fun Completed() {
-    Icon(imageVector = Icons.Filled.Check, contentDescription = "", tint = greenColor)
+    Icon(
+        imageVector = Icons.Filled.Check,
+        contentDescription = "",
+        tint = LocalExtendedColors.current.success,
+    )
     Spacer(modifier = Modifier.width(8.dp))
     Text(
         text = stringResource(id = R.string.play_state_button_completed),

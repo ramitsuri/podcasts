@@ -36,7 +36,7 @@ import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.utils.LocalIsDarkTheme
-import com.ramitsuri.podcasts.android.ui.utils.getColorFromImage
+import com.ramitsuri.podcasts.android.ui.utils.getColorSchemesFromImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,10 +51,11 @@ fun CenteredTitleTopAppBar(
     val defaultColor = MaterialTheme.colorScheme.onBackground
     var colorFromArtwork by remember { mutableStateOf(defaultColor) }
 
-    LaunchedEffect(currentlyPlayingArtworkUrl) {
-        colorFromArtwork = currentlyPlayingArtworkUrl?.let { url ->
-            getColorFromImage(context, url, isDarkTheme)
-        } ?: defaultColor
+    LaunchedEffect(currentlyPlayingArtworkUrl, isDarkTheme) {
+        colorFromArtwork =
+            currentlyPlayingArtworkUrl?.let { url ->
+                getColorSchemesFromImage(context, url)?.forTheme(isDarkTheme)?.primary
+            } ?: defaultColor
     }
     CenterAlignedTopAppBar(
         colors =

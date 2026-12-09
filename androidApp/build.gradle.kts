@@ -93,7 +93,7 @@ dependencies {
     implementation(libs.splash)
     implementation(libs.work)
     implementation(libs.composables)
-    implementation(libs.androidx.palette.ktx)
+    implementation(libs.material.color.utilities)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)

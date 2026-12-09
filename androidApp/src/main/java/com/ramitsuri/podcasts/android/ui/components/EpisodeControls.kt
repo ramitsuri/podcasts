@@ -46,9 +46,9 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
+import com.ramitsuri.podcasts.android.ui.LocalExtendedColors
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
-import com.ramitsuri.podcasts.android.ui.greenColor
 import com.ramitsuri.podcasts.android.utils.sharePodcast
 import com.ramitsuri.podcasts.android.utils.sharePodcastWithNotificationJournal
 import com.ramitsuri.podcasts.model.DownloadStatus
@@ -313,7 +313,7 @@ private fun DownloadingIcon(
 ) {
     val strokeColor =
         if (downloadStatus == DownloadStatus.DOWNLOADING || downloadStatus == DownloadStatus.DOWNLOADED) {
-            greenColor
+            LocalExtendedColors.current.success
         } else {
             MaterialTheme.colorScheme.primary
         }
@@ -328,7 +328,7 @@ private fun DownloadingIcon(
         contentAlignment = Alignment.Center,
     ) {
         if (downloadStatus == DownloadStatus.DOWNLOADING || downloadStatus == DownloadStatus.DOWNLOADED) {
-            val fillColor = greenColor
+            val fillColor = LocalExtendedColors.current.success
             val sweepAngle = remember(Unit) { Animatable(0f) }
             LaunchedEffect(progress) {
                 sweepAngle.animateTo(
@@ -429,7 +429,7 @@ private fun ControlWithTooltip(
     ) {
         val color =
             if (useTint) {
-                greenColor
+                LocalExtendedColors.current.success
             } else {
                 MaterialTheme.colorScheme.primary
             }
