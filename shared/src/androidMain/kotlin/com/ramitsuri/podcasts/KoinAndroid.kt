@@ -3,6 +3,7 @@ package com.ramitsuri.podcasts
 import android.app.Application
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.ramitsuri.podcasts.navigation.LibraryTab
 import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
@@ -19,18 +20,13 @@ import com.ramitsuri.podcasts.utils.EpisodeFetcher
 import com.ramitsuri.podcasts.utils.ForegroundStateObserver
 import com.ramitsuri.podcasts.utils.LanguageHelper
 import com.ramitsuri.podcasts.utils.RemoteConfigHelper
-import com.ramitsuri.podcasts.viewmodel.DownloadsViewModel
 import com.ramitsuri.podcasts.viewmodel.EpisodeDetailsViewModel
-import com.ramitsuri.podcasts.viewmodel.EpisodeHistoryViewModel
 import com.ramitsuri.podcasts.viewmodel.ExploreViewModel
-import com.ramitsuri.podcasts.viewmodel.FavoritesViewModel
 import com.ramitsuri.podcasts.viewmodel.HomeViewModel
 import com.ramitsuri.podcasts.viewmodel.LibraryViewModel
 import com.ramitsuri.podcasts.viewmodel.PodcastDetailsViewModel
-import com.ramitsuri.podcasts.viewmodel.QueueViewModel
 import com.ramitsuri.podcasts.viewmodel.SearchViewModel
 import com.ramitsuri.podcasts.viewmodel.SettingsViewModel
-import com.ramitsuri.podcasts.viewmodel.SubscriptionsViewModel
 import com.ramitsuri.podcasts.viewmodel.YearEndReviewViewModel
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.android.Android
@@ -82,15 +78,6 @@ actual val platformModule =
             )
         }
 
-        viewModel<QueueViewModel> {
-            QueueViewModel(
-                episodeController = get<EpisodeController>(),
-                episodesRepository = get<EpisodesRepository>(),
-                settings = get<Settings>(),
-                playbackStateHolder = get<PlaybackStateHolder>(),
-            )
-        }
-
         viewModel<EpisodeDetailsViewModel> { parameters ->
             EpisodeDetailsViewModel(
                 episodeId = parameters.get(),
@@ -132,38 +119,6 @@ actual val platformModule =
             )
         }
 
-        viewModel<SubscriptionsViewModel> {
-            SubscriptionsViewModel(
-                podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
-            )
-        }
-
-        viewModel<DownloadsViewModel> {
-            DownloadsViewModel(
-                episodeController = get<EpisodeController>(),
-                playbackStateHolder = get<PlaybackStateHolder>(),
-                episodesRepository = get<EpisodesRepository>(),
-            )
-        }
-
-        viewModel<FavoritesViewModel> {
-            FavoritesViewModel(
-                episodeController = get<EpisodeController>(),
-                playbackStateHolder = get<PlaybackStateHolder>(),
-                episodesRepository = get<EpisodesRepository>(),
-            )
-        }
-
-        viewModel<EpisodeHistoryViewModel> {
-            EpisodeHistoryViewModel(
-                episodeController = get<EpisodeController>(),
-                episodesRepository = get<EpisodesRepository>(),
-                repository = get<SessionHistoryRepository>(),
-                playbackStateHolder = get<PlaybackStateHolder>(),
-                timeZone = get<TimeZone>(),
-            )
-        }
-
         viewModel<SettingsViewModel> {
             SettingsViewModel(
                 settings = get<Settings>(),
@@ -182,9 +137,16 @@ actual val platformModule =
             )
         }
 
-        viewModel<LibraryViewModel> {
+        viewModel<LibraryViewModel> { parameters ->
             LibraryViewModel(
+                initialTab = parameters.getOrNull<LibraryTab>() ?: LibraryTab.SUBSCRIPTIONS,
+                episodeController = get<EpisodeController>(),
+                settings = get<Settings>(),
+                episodesRepository = get<EpisodesRepository>(),
+                podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
+                sessionHistoryRepository = get<SessionHistoryRepository>(),
                 playbackStateHolder = get<PlaybackStateHolder>(),
+                timeZone = get<TimeZone>(),
             )
         }
 

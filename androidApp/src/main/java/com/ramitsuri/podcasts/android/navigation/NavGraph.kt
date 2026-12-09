@@ -67,16 +67,12 @@ import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.backuprestore.BackupRestoreScreen
 import com.ramitsuri.podcasts.android.ui.backuprestore.BackupRestoreViewModel
 import com.ramitsuri.podcasts.android.ui.components.ScreenEventListener
-import com.ramitsuri.podcasts.android.ui.downloads.DownloadsScreen
 import com.ramitsuri.podcasts.android.ui.episode.EpisodeDetailsScreen
 import com.ramitsuri.podcasts.android.ui.explore.ExploreScreen
-import com.ramitsuri.podcasts.android.ui.favorites.FavoritesScreen
-import com.ramitsuri.podcasts.android.ui.history.EpisodeHistoryScreen
 import com.ramitsuri.podcasts.android.ui.home.HomeScreen
 import com.ramitsuri.podcasts.android.ui.importsub.ImportSubscriptionsScreen
 import com.ramitsuri.podcasts.android.ui.importsub.ImportSubscriptionsViewModel
 import com.ramitsuri.podcasts.android.ui.library.LibraryScreen
-import com.ramitsuri.podcasts.android.ui.library.queue.QueueScreen
 import com.ramitsuri.podcasts.android.ui.player.PlayerScreen
 import com.ramitsuri.podcasts.android.ui.player.PlayerShareAction
 import com.ramitsuri.podcasts.android.ui.player.PlayerViewModel
@@ -84,7 +80,6 @@ import com.ramitsuri.podcasts.android.ui.podcast.PodcastDetailsScreen
 import com.ramitsuri.podcasts.android.ui.review.YearEndReviewScreen
 import com.ramitsuri.podcasts.android.ui.search.SearchScreen
 import com.ramitsuri.podcasts.android.ui.settings.SettingsScreen
-import com.ramitsuri.podcasts.android.ui.subscriptions.SubscriptionsScreen
 import com.ramitsuri.podcasts.android.ui.utils.DockBottomMargin
 import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
 import com.ramitsuri.podcasts.android.ui.utils.DockHorizontalInset
@@ -93,36 +88,27 @@ import com.ramitsuri.podcasts.android.ui.utils.resolveBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.resolveBottomSheetPeekHeight
 import com.ramitsuri.podcasts.android.ui.utils.resolveSnackbarBottomPadding
 import com.ramitsuri.podcasts.android.utils.sharePodcast
+import com.ramitsuri.podcasts.navigation.LibraryTab
 import com.ramitsuri.podcasts.navigation.Navigator
-import com.ramitsuri.podcasts.navigation.sharePodcastInfo
 import com.ramitsuri.podcasts.navigation.Route
 import com.ramitsuri.podcasts.navigation.Route.BackupRestore
-import com.ramitsuri.podcasts.navigation.Route.Downloads
 import com.ramitsuri.podcasts.navigation.Route.EpisodeDetails
-import com.ramitsuri.podcasts.navigation.Route.EpisodeHistory
 import com.ramitsuri.podcasts.navigation.Route.Explore
-import com.ramitsuri.podcasts.navigation.Route.Favorites
 import com.ramitsuri.podcasts.navigation.Route.Home
 import com.ramitsuri.podcasts.navigation.Route.ImportSubscriptions
 import com.ramitsuri.podcasts.navigation.Route.Library
 import com.ramitsuri.podcasts.navigation.Route.PodcastDetails
-import com.ramitsuri.podcasts.navigation.Route.Queue
 import com.ramitsuri.podcasts.navigation.Route.Search
 import com.ramitsuri.podcasts.navigation.Route.Settings
-import com.ramitsuri.podcasts.navigation.Route.Subscriptions
 import com.ramitsuri.podcasts.navigation.Route.YearEndReview
-import com.ramitsuri.podcasts.viewmodel.DownloadsViewModel
+import com.ramitsuri.podcasts.navigation.sharePodcastInfo
 import com.ramitsuri.podcasts.viewmodel.EpisodeDetailsViewModel
-import com.ramitsuri.podcasts.viewmodel.EpisodeHistoryViewModel
 import com.ramitsuri.podcasts.viewmodel.ExploreViewModel
-import com.ramitsuri.podcasts.viewmodel.FavoritesViewModel
 import com.ramitsuri.podcasts.viewmodel.HomeViewModel
 import com.ramitsuri.podcasts.viewmodel.LibraryViewModel
 import com.ramitsuri.podcasts.viewmodel.PodcastDetailsViewModel
-import com.ramitsuri.podcasts.viewmodel.QueueViewModel
 import com.ramitsuri.podcasts.viewmodel.SearchViewModel
 import com.ramitsuri.podcasts.viewmodel.SettingsViewModel
-import com.ramitsuri.podcasts.viewmodel.SubscriptionsViewModel
 import com.ramitsuri.podcasts.viewmodel.YearEndReviewViewModel
 import com.ramitsuri.podcasts.widget.AppWidget.Companion.addWidget
 import kotlinx.coroutines.flow.collectLatest
@@ -177,6 +163,14 @@ fun NavGraph(
     }
 
     var scrollToTop by remember { mutableStateOf(false) }
+    var pendingLibraryTabRequest by remember { mutableStateOf<LibraryTabRequest?>(null) }
+    var nextLibraryTabRequestId by remember { mutableIntStateOf(0) }
+
+    fun navigateToLibrary(tab: LibraryTab) {
+        nextLibraryTabRequestId += 1
+        pendingLibraryTabRequest = LibraryTabRequest(id = nextLibraryTabRequestId, tab = tab)
+        navigator.navigate(Library(initialTab = tab))
+    }
 
     val playerViewModel =
         viewModel<PlayerViewModel>(
@@ -317,9 +311,7 @@ fun NavGraph(
                         },
                         onPodcastHasNewSeen = viewModel::markPodcastHasNewSeen,
                         onMorePodcastsClicked = {
-                            navigator.navigate(
-                                Subscriptions,
-                            )
+                            navigateToLibrary(LibraryTab.SUBSCRIPTIONS)
                         },
                         onEpisodeClicked = { episodeId, podcastId ->
                             navigator.navigate(
@@ -374,18 +366,46 @@ fun NavGraph(
 
                 entry<Library>(
                     metadata = topLevelAnimationMetaData,
-                ) {
-                    val viewModel = koinViewModel<LibraryViewModel>()
+                ) { args ->
+                    val viewModel =
+                        koinViewModel<LibraryViewModel>(
+                            parameters = { parametersOf(args.initialTab) },
+                        )
+                    LaunchedEffect(pendingLibraryTabRequest) {
+                        pendingLibraryTabRequest?.let { request ->
+                            viewModel.onTabSelected(request.tab)
+                            pendingLibraryTabRequest = null
+                        }
+                    }
                     val state by viewModel.state.collectAsStateWithLifecycle()
 
                     LibraryScreen(
                         state = state,
                         onSettingsClicked = { navigator.navigate(Settings) },
-                        onSubscriptionsClicked = { navigator.navigate(Subscriptions) },
-                        onQueueClicked = { navigator.navigate(Queue) },
-                        onDownloadsClicked = { navigator.navigate(Downloads) },
-                        onHistoryClicked = { navigator.navigate(EpisodeHistory) },
-                        onFavoritesClicked = { navigator.navigate(Favorites) },
+                        onTabSelected = viewModel::onTabSelected,
+                        onPodcastClicked = { podcastId ->
+                            navigator.navigate(
+                                PodcastDetails(podcastId, false),
+                            )
+                        },
+                        onEpisodeClicked = { episodeId, podcastId ->
+                            navigator.navigate(
+                                EpisodeDetails(episodeId, podcastId),
+                            )
+                        },
+                        onEpisodePlayClicked = viewModel::onEpisodePlayClicked,
+                        onEpisodePauseClicked = viewModel::onEpisodePauseClicked,
+                        onEpisodeAddToQueueClicked = viewModel::onEpisodeAddToQueueClicked,
+                        onEpisodeRemoveFromQueueClicked = viewModel::onEpisodeRemoveFromQueueClicked,
+                        onEpisodeDownloadClicked = viewModel::onEpisodeDownloadClicked,
+                        onEpisodeRemoveDownloadClicked = viewModel::onEpisodeRemoveDownloadClicked,
+                        onEpisodeCancelDownloadClicked = viewModel::onEpisodeCancelDownloadClicked,
+                        onEpisodePlayedClicked = viewModel::onEpisodePlayedClicked,
+                        onEpisodeNotPlayedClicked = viewModel::onEpisodeNotPlayedClicked,
+                        onEpisodeFavoriteClicked = viewModel::onEpisodeMarkFavorite,
+                        onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
+                        onEpisodesRearranged = viewModel::onEpisodeRearrangementRequested,
+                        onEpisodesSortRequested = viewModel::onEpisodesSortRequested,
                         modifier =
                             Modifier
                                 .screen(),
@@ -503,141 +523,6 @@ fun NavGraph(
                         onNextPageRequested = viewModel::onNextPageRequested,
                         onLoadOlderEpisodesRequested = viewModel::onLoadOlderEpisodesRequested,
                         onSearchTermUpdated = viewModel::onSearchTermUpdated,
-                        modifier =
-                            Modifier
-                                .screen(),
-                    )
-                }
-
-                entry<Queue> {
-                    val viewModel = koinViewModel<QueueViewModel>()
-                    val state by viewModel.state.collectAsStateWithLifecycle()
-
-                    QueueScreen(
-                        state = state,
-                        onBack = { navigator.goBack() },
-                        onEpisodesRearranged = viewModel::onEpisodeRearrangementRequested,
-                        onEpisodeClicked = { episodeId, podcastId ->
-                            navigator.navigate(
-                                EpisodeDetails(episodeId, podcastId),
-                            )
-                        },
-                        onEpisodePlayClicked = viewModel::onEpisodePlayClicked,
-                        onEpisodePauseClicked = viewModel::onEpisodePauseClicked,
-                        onEpisodeRemoveFromQueueClicked = viewModel::onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = viewModel::onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = viewModel::onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = viewModel::onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = viewModel::onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = viewModel::onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = viewModel::onEpisodeMarkFavorite,
-                        onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
-                        onEpisodesSortRequested = viewModel::onEpisodesSortRequested,
-                        modifier =
-                            Modifier
-                                .screen(),
-                    )
-                }
-
-                entry<Subscriptions> {
-                    val viewModel = koinViewModel<SubscriptionsViewModel>()
-                    val state by viewModel.state.collectAsStateWithLifecycle()
-
-                    SubscriptionsScreen(
-                        state = state,
-                        onBack = { navigator.goBack() },
-                        onPodcastClicked = { podcastId ->
-                            navigator.navigate(
-                                PodcastDetails(podcastId, false),
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .screen(),
-                    )
-                }
-
-                entry<Downloads> {
-                    val viewModel = koinViewModel<DownloadsViewModel>()
-                    val state by viewModel.state.collectAsStateWithLifecycle()
-
-                    DownloadsScreen(
-                        state = state,
-                        onBack = { navigator.goBack() },
-                        onEpisodeClicked = { episodeId, podcastId ->
-                            navigator.navigate(
-                                EpisodeDetails(episodeId, podcastId),
-                            )
-                        },
-                        onEpisodePlayClicked = viewModel::onEpisodePlayClicked,
-                        onEpisodePauseClicked = viewModel::onEpisodePauseClicked,
-                        onEpisodeAddToQueueClicked = viewModel::onEpisodeAddToQueueClicked,
-                        onEpisodeRemoveFromQueueClicked = viewModel::onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = viewModel::onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = viewModel::onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = viewModel::onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = viewModel::onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = viewModel::onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = viewModel::onEpisodeMarkFavorite,
-                        onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
-                        modifier =
-                            Modifier
-                                .screen(),
-                    )
-                }
-
-                entry<Favorites> {
-                    val viewModel = koinViewModel<FavoritesViewModel>()
-                    val state by viewModel.state.collectAsStateWithLifecycle()
-
-                    FavoritesScreen(
-                        state = state,
-                        onBack = { navigator.goBack() },
-                        onEpisodeClicked = { episodeId, podcastId ->
-                            navigator.navigate(
-                                EpisodeDetails(episodeId, podcastId),
-                            )
-                        },
-                        onEpisodePlayClicked = viewModel::onEpisodePlayClicked,
-                        onEpisodePauseClicked = viewModel::onEpisodePauseClicked,
-                        onEpisodeAddToQueueClicked = viewModel::onEpisodeAddToQueueClicked,
-                        onEpisodeRemoveFromQueueClicked = viewModel::onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = viewModel::onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = viewModel::onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = viewModel::onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = viewModel::onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = viewModel::onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = viewModel::onEpisodeMarkFavorite,
-                        onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
-                        modifier =
-                            Modifier
-                                .screen(),
-                    )
-                }
-
-                entry<EpisodeHistory> {
-                    val viewModel = koinViewModel<EpisodeHistoryViewModel>()
-                    val state by viewModel.state.collectAsStateWithLifecycle()
-
-                    EpisodeHistoryScreen(
-                        state = state,
-                        onBack = { navigator.goBack() },
-                        onEpisodeClicked = { episodeId, podcastId ->
-                            navigator.navigate(
-                                EpisodeDetails(episodeId, podcastId),
-                            )
-                        },
-                        onEpisodePlayClicked = viewModel::onEpisodePlayClicked,
-                        onEpisodePauseClicked = viewModel::onEpisodePauseClicked,
-                        onEpisodeAddToQueueClicked = viewModel::onEpisodeAddToQueueClicked,
-                        onEpisodeRemoveFromQueueClicked = viewModel::onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = viewModel::onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = viewModel::onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = viewModel::onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = viewModel::onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = viewModel::onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = viewModel::onEpisodeMarkFavorite,
-                        onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
                         modifier =
                             Modifier
                                 .screen(),
@@ -792,9 +677,7 @@ fun NavGraph(
                                 },
                                 onGoToQueueClicked = {
                                     expandOrCollapsePlayer(expand = false)
-                                    navigator.navigate(
-                                        Queue,
-                                    )
+                                    navigateToLibrary(LibraryTab.QUEUE)
                                 },
                                 onShareClicked = playerViewModel::onShareClicked,
                                 onDismissShareChooser = { showPlayerShareChooser = false },
@@ -912,6 +795,11 @@ private fun Navigator.navigateToMainDestination(to: BottomNavItem): Boolean {
     navigate(to.route)
     return true
 }
+
+private data class LibraryTabRequest(
+    val id: Int,
+    val tab: LibraryTab,
+)
 
 private val topLevelAnimationMetaData: Map<String, Any>
     get() =

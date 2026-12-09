@@ -32,7 +32,7 @@ enum class BottomNavItem(
         labelRes = R.string.nav_explore,
     ),
     LIBRARY(
-        route = Route.Library,
+        route = Route.Library(),
         icon = Icons.Outlined.VideoLibrary,
         selectedIcon = Icons.Filled.VideoLibrary,
         labelRes = R.string.nav_library,

@@ -18,11 +18,11 @@ class NavigatorTest {
 
     @Test
     fun `Initial state with custom start route`() {
-        navigator = Navigator(Route.Downloads)
+        navigator = Navigator(Route.Settings)
 
         assertEquals(2, navigator.backstack.size)
         assertEquals(Route.Home, navigator.backstack[0])
-        assertEquals(Route.Downloads, navigator.backstack[1])
+        assertEquals(Route.Settings, navigator.backstack[1])
     }
 
     @Test
@@ -35,10 +35,10 @@ class NavigatorTest {
 
     @Test
     fun `getBackstack returns correct list`() {
-        navigator = Navigator(Route.Downloads)
+        navigator = Navigator(Route.Settings)
         val backstack = navigator.backstack
 
-        assertEquals(listOf(Route.Home, Route.Downloads), backstack)
+        assertEquals(listOf(Route.Home, Route.Settings), backstack)
     }
 
     @Test
@@ -50,9 +50,9 @@ class NavigatorTest {
 
     @Test
     fun `getCurrentDestination initial state with non null start route`() {
-        navigator = Navigator(Route.Downloads)
+        navigator = Navigator(Route.Settings)
 
-        assertEquals(Route.Downloads, navigator.currentDestination)
+        assertEquals(Route.Settings, navigator.currentDestination)
     }
 
     @Test
@@ -60,8 +60,8 @@ class NavigatorTest {
         navigator = Navigator()
 
         assertEquals(Route.Home, navigator.currentDestination)
-        navigator.navigate(Route.Downloads)
-        assertEquals(Route.Downloads, navigator.currentDestination)
+        navigator.navigate(Route.Settings)
+        assertEquals(Route.Settings, navigator.currentDestination)
         navigator.goBack()
         assertEquals(Route.Home, navigator.currentDestination)
     }
@@ -69,8 +69,8 @@ class NavigatorTest {
     @Test
     fun `navigate to a new TopLevelRoute removes everything but Home`() {
         navigator = Navigator()
-        navigator.navigate(Route.Library)
-        navigator.navigate(Route.Downloads)
+        navigator.navigate(Route.Library())
+        navigator.navigate(Route.Settings)
         navigator.navigate(Route.Explore)
 
         assertEquals(listOf(Route.Home, Route.Explore), navigator.backstack)
@@ -79,42 +79,65 @@ class NavigatorTest {
     @Test
     fun `navigate to a new TopLevelRoute multiple times`() {
         navigator = Navigator()
-        navigator.navigate(Route.Library)
+        navigator.navigate(Route.Library())
         navigator.navigate(Route.Explore)
-        navigator.navigate(Route.Library)
+        navigator.navigate(Route.Library())
 
-        assertEquals(listOf(Route.Home, Route.Library), navigator.backstack)
+        assertEquals(listOf(Route.Home, Route.Library()), navigator.backstack)
     }
 
     @Test
     fun `navigate to an existing non TopLevelRoute`() {
         navigator = Navigator()
 
-        navigator.navigate(Route.Library)
-        navigator.navigate(Route.Downloads)
-        navigator.navigate(Route.EpisodeHistory)
-        navigator.navigate(Route.Downloads)
+        navigator.navigate(Route.Library())
+        navigator.navigate(Route.Settings)
+        navigator.navigate(Route.BackupRestore)
+        navigator.navigate(Route.Settings)
 
-        assertEquals(listOf(Route.Home, Route.Library, Route.Downloads), navigator.backstack)
+        assertEquals(listOf(Route.Home, Route.Library(), Route.Settings), navigator.backstack)
     }
 
     @Test
     fun `navigate to the current destination returns false`() {
         navigator = Navigator()
 
-        navigator.navigate(Route.Library)
-        val navigated = navigator.navigate(Route.Library)
+        navigator.navigate(Route.Library())
+        val navigated = navigator.navigate(Route.Library())
 
         assertFalse(navigated)
+    }
+
+    @Test
+    fun `all Route Library instances compare equal regardless of initialTab`() {
+        val subscriptions = Route.Library(LibraryTab.SUBSCRIPTIONS)
+        val queue = Route.Library(LibraryTab.QUEUE)
+        val history = Route.Library(LibraryTab.HISTORY)
+
+        assertEquals(subscriptions, queue)
+        assertEquals(subscriptions, history)
+        assertEquals(subscriptions.hashCode(), queue.hashCode())
+        assertEquals(subscriptions.hashCode(), history.hashCode())
+    }
+
+    @Test
+    fun `navigate to Library with different initialTab while already on Library returns false without duplicating`() {
+        navigator = Navigator()
+
+        navigator.navigate(Route.Library(LibraryTab.SUBSCRIPTIONS))
+        val navigated = navigator.navigate(Route.Library(LibraryTab.QUEUE))
+
+        assertFalse(navigated)
+        assertEquals(listOf(Route.Home, Route.Library()), navigator.backstack)
     }
 
     @Test
     fun `navigate to Home as a TopLevelRoute, everything should be cleared`() {
         navigator = Navigator()
 
-        navigator.navigate(Route.Library)
-        navigator.navigate(Route.Downloads)
-        navigator.navigate(Route.EpisodeHistory)
+        navigator.navigate(Route.Library())
+        navigator.navigate(Route.Settings)
+        navigator.navigate(Route.BackupRestore)
         navigator.navigate(Route.Home)
 
         assertEquals(listOf(Route.Home), navigator.backstack)
@@ -125,13 +148,13 @@ class NavigatorTest {
         // Navigate to a TopLevelRoute that is already in the backstack but not at the top.
         navigator = Navigator()
 
-        navigator.navigate(Route.Library)
-        navigator.navigate(Route.Downloads)
-        navigator.navigate(Route.EpisodeHistory)
+        navigator.navigate(Route.Library())
+        navigator.navigate(Route.Settings)
+        navigator.navigate(Route.BackupRestore)
         navigator.navigate(Route.PodcastDetails(2, false))
-        navigator.navigate(Route.Library)
+        navigator.navigate(Route.Library(LibraryTab.QUEUE))
 
-        assertEquals(listOf(Route.Home, Route.Library), navigator.backstack)
+        assertEquals(listOf(Route.Home, Route.Library()), navigator.backstack)
     }
 
     @Suppress("JoinDeclarationAndAssignment")
@@ -141,19 +164,19 @@ class NavigatorTest {
 
         var navigated: Boolean
 
-        navigated = navigator.navigate(Route.Downloads)
+        navigated = navigator.navigate(Route.Settings)
         assertTrue(navigated)
 
-        navigated = navigator.navigate(Route.EpisodeHistory)
+        navigated = navigator.navigate(Route.BackupRestore)
         assertTrue(navigated)
 
         navigated = navigator.navigate(Route.Home)
         assertTrue(navigated)
 
-        navigated = navigator.navigate(Route.Library)
+        navigated = navigator.navigate(Route.Library())
         assertTrue(navigated)
 
-        navigated = navigator.navigate(Route.Library)
+        navigated = navigator.navigate(Route.Library(LibraryTab.DOWNLOADS))
         assertFalse(navigated)
     }
 
@@ -162,20 +185,20 @@ class NavigatorTest {
         navigator = Navigator()
 
         navigator.navigate(Route.Home)
-        navigator.navigate(Route.Library)
-        navigator.navigate(Route.Downloads)
+        navigator.navigate(Route.Library())
+        navigator.navigate(Route.PodcastDetails(1, false))
         navigator.navigate(Route.Settings)
-        navigator.navigate(Route.EpisodeHistory)
+        navigator.navigate(Route.EpisodeDetails("ep1", 1))
         navigator.navigate(Route.BackupRestore)
 
         navigator.goBack()
-        assertEquals(Route.EpisodeHistory, navigator.currentDestination)
+        assertEquals(Route.EpisodeDetails("ep1", 1), navigator.currentDestination)
         navigator.goBack()
         assertEquals(Route.Settings, navigator.currentDestination)
         navigator.goBack()
-        assertEquals(Route.Downloads, navigator.currentDestination)
+        assertEquals(Route.PodcastDetails(1, false), navigator.currentDestination)
         navigator.goBack()
-        assertEquals(Route.Library, navigator.currentDestination)
+        assertEquals(Route.Library(), navigator.currentDestination)
         navigator.goBack()
         assertEquals(Route.Home, navigator.currentDestination)
     }
@@ -201,8 +224,8 @@ class NavigatorTest {
     fun `Chained navigations and goBack calls`() {
         navigator = Navigator()
 
-        navigator.navigate(Route.Library)
-        navigator.navigate(Route.Downloads)
+        navigator.navigate(Route.Library())
+        navigator.navigate(Route.Settings)
         navigator.navigate(Route.Explore)
         navigator.navigate(Route.Search)
         navigator.goBack()

@@ -6,6 +6,14 @@ import kotlinx.serialization.Serializable
 
 sealed interface TopLevelRoute
 
+enum class LibraryTab {
+    SUBSCRIPTIONS,
+    QUEUE,
+    DOWNLOADS,
+    FAVORITES,
+    HISTORY,
+}
+
 @Serializable
 sealed interface Route : NavKey {
     @Serializable
@@ -18,7 +26,13 @@ sealed interface Route : NavKey {
     object Explore : Route, TopLevelRoute
 
     @Serializable
-    object Library : Route, TopLevelRoute
+    class Library(
+        val initialTab: LibraryTab = LibraryTab.SUBSCRIPTIONS,
+    ) : Route, TopLevelRoute {
+        override fun equals(other: Any?): Boolean = other is Library
+
+        override fun hashCode(): Int = this::class.hashCode()
+    }
 
     @Serializable
     data class EpisodeDetails(
@@ -29,27 +43,12 @@ sealed interface Route : NavKey {
     ) : Route
 
     @Serializable
-    object Queue : Route
-
-    @Serializable
     data class PodcastDetails(
         @SerialName("podcast_id")
         val podcastId: Long,
         @SerialName("refresh_podcast")
         val refreshPodcast: Boolean,
     ) : Route
-
-    @Serializable
-    object Subscriptions : Route
-
-    @Serializable
-    object Downloads : Route
-
-    @Serializable
-    object Favorites : Route
-
-    @Serializable
-    object EpisodeHistory : Route
 
     @Serializable
     object Settings : Route
