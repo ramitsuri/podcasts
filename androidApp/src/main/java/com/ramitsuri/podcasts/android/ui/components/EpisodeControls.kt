@@ -1,48 +1,59 @@
 package com.ramitsuri.podcasts.android.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
@@ -56,6 +67,150 @@ import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.SharePodcastInfo
 import com.ramitsuri.podcasts.navigation.sharePodcastInfo
+
+private const val PROGRESS_ANIMATION_DURATION_MS = 200
+private const val PERCENT_MULTIPLIER = 100
+private const val DOWNLOAD_TRACK_ALPHA = 0.25f
+private val ActionButtonSize = 40.dp
+private val OverflowButtonSize = 36.dp
+
+internal sealed interface QueueButtonState {
+    val contentDescriptionRes: Int
+
+    data class NotInQueue(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : QueueButtonState
+
+    data class InQueue(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : QueueButtonState
+}
+
+internal sealed interface DownloadButtonState {
+    val contentDescriptionRes: Int
+
+    data class NotDownloaded(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : DownloadButtonState
+
+    data class QueuedOrPaused(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : DownloadButtonState
+
+    data class Downloading(
+        val progress: Float,
+        val percent: Int,
+        @StringRes override val contentDescriptionRes: Int,
+    ) : DownloadButtonState
+
+    data class Downloaded(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : DownloadButtonState
+}
+
+internal sealed interface EpisodeOverflowAction {
+    val labelRes: Int
+
+    data class MarkFavorite(
+        @StringRes override val labelRes: Int,
+    ) : EpisodeOverflowAction
+
+    data class MarkNotFavorite(
+        @StringRes override val labelRes: Int,
+    ) : EpisodeOverflowAction
+
+    data class MarkPlayed(
+        @StringRes override val labelRes: Int,
+    ) : EpisodeOverflowAction
+
+    data class MarkNotPlayed(
+        @StringRes override val labelRes: Int,
+    ) : EpisodeOverflowAction
+
+    data class Share(
+        @StringRes override val labelRes: Int,
+    ) : EpisodeOverflowAction
+
+    data class ShareNotificationJournal(
+        @StringRes override val labelRes: Int,
+    ) : EpisodeOverflowAction
+}
+
+internal fun resolveQueueButtonState(queuePosition: Int): QueueButtonState =
+    if (queuePosition == Episode.NOT_IN_QUEUE) {
+        QueueButtonState.NotInQueue(
+            contentDescriptionRes = R.string.episode_controller_add_to_queue,
+        )
+    } else {
+        QueueButtonState.InQueue(
+            contentDescriptionRes = R.string.episode_controller_remove_from_queue,
+        )
+    }
+
+internal fun resolveDownloadButtonState(
+    downloadStatus: DownloadStatus,
+    downloadProgress: Double,
+): DownloadButtonState =
+    when (downloadStatus) {
+        DownloadStatus.NOT_DOWNLOADED ->
+            DownloadButtonState.NotDownloaded(
+                contentDescriptionRes = R.string.episode_controller_download,
+            )
+
+        DownloadStatus.PAUSED,
+        DownloadStatus.QUEUED,
+        ->
+            DownloadButtonState.QueuedOrPaused(
+                contentDescriptionRes = R.string.episode_controller_queued,
+            )
+
+        DownloadStatus.DOWNLOADING -> {
+            val clampedProgress = downloadProgress.toFloat().coerceIn(0f, 1f)
+            DownloadButtonState.Downloading(
+                progress = clampedProgress,
+                percent = (clampedProgress * PERCENT_MULTIPLIER).toInt(),
+                contentDescriptionRes = R.string.episode_controller_downloading,
+            )
+        }
+
+        DownloadStatus.DOWNLOADED ->
+            DownloadButtonState.Downloaded(
+                contentDescriptionRes = R.string.episode_controller_remove_download,
+            )
+    }
+
+internal fun resolveEpisodeOverflowActions(
+    isFavorite: Boolean,
+    isCompleted: Boolean,
+    hasShareInfo: Boolean,
+    allowSharingToNotificationJournal: Boolean,
+): List<EpisodeOverflowAction> =
+    buildList {
+        add(
+            if (isFavorite) {
+                EpisodeOverflowAction.MarkNotFavorite(R.string.episode_controller_mark_not_favorite)
+            } else {
+                EpisodeOverflowAction.MarkFavorite(R.string.episode_controller_mark_favorite)
+            },
+        )
+        add(
+            if (isCompleted) {
+                EpisodeOverflowAction.MarkNotPlayed(R.string.episode_controller_mark_not_played)
+            } else {
+                EpisodeOverflowAction.MarkPlayed(R.string.episode_controller_mark_played)
+            },
+        )
+        if (hasShareInfo) {
+            add(EpisodeOverflowAction.Share(R.string.episode_controller_share))
+            if (allowSharingToNotificationJournal) {
+                add(
+                    EpisodeOverflowAction.ShareNotificationJournal(
+                        R.string.episode_controller_share_notification_journal,
+                    ),
+                )
+            }
+        }
+    }
 
 @Composable
 fun EpisodeControls(
@@ -86,6 +241,11 @@ fun EpisodeControls(
             hasBeenPlayed = episode.progressInSeconds > 0,
             remainingDuration = episode.remainingDuration,
             isCompleted = episode.isCompleted,
+            progress =
+                episodePlayProgress(
+                    durationSeconds = episode.duration,
+                    progressInSeconds = episode.progressInSeconds,
+                ),
             onClick = {
                 when (playingState) {
                     PlayingState.PLAYING -> {
@@ -102,11 +262,13 @@ fun EpisodeControls(
                 }
             },
         )
+        Spacer(modifier = Modifier.width(8.dp))
         QueueButton(
             queuePosition = episode.queuePosition,
             onAddToQueueClicked = onAddToQueueClicked,
             onRemoveFromQueueClicked = onRemoveFromQueueClicked,
         )
+        Spacer(modifier = Modifier.width(8.dp))
         DownloadButton(
             downloadStatus = episode.downloadStatus,
             downloadProgress = episode.downloadProgress,
@@ -137,24 +299,44 @@ private fun QueueButton(
     onRemoveFromQueueClicked: () -> Unit,
 ) {
     val view = LocalView.current
-    if (queuePosition == Episode.NOT_IN_QUEUE) {
-        ControlWithTooltip(
-            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-            toolTipLabelRes = R.string.episode_controller_add_to_queue,
-            onClicked = {
-                onAddToQueueClicked()
-                view.performHapticFeedback(HapticFeedbackConstantsCompat.CONFIRM)
-            },
-        )
-    } else {
-        ControlWithTooltip(
-            icon = Icons.Filled.CheckCircle,
-            toolTipLabelRes = R.string.episode_controller_remove_from_queue,
-            onClicked = {
+    val state = resolveQueueButtonState(queuePosition)
+    val inQueue = state is QueueButtonState.InQueue
+    val extendedColors = LocalExtendedColors.current
+
+    val (targetContainerColor, targetContentColor) =
+        if (inQueue) {
+            extendedColors.successContainer to extendedColors.onSuccessContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val containerColor = animateControlColor(targetContainerColor, label = "queueButtonContainerColor")
+    val contentColor = animateControlColor(targetContentColor, label = "queueButtonContentColor")
+    val label = stringResource(id = state.contentDescriptionRes)
+
+    CircularActionWithTooltip(
+        toolTipLabel = label,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        onClicked = {
+            if (inQueue) {
                 onRemoveFromQueueClicked()
                 view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
-            },
-            useTint = true,
+            } else {
+                onAddToQueueClicked()
+                view.performHapticFeedback(HapticFeedbackConstantsCompat.CONFIRM)
+            }
+        },
+    ) {
+        Icon(
+            imageVector =
+                if (inQueue) {
+                    Icons.Filled.CheckCircle
+                } else {
+                    Icons.AutoMirrored.Filled.PlaylistAdd
+                },
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -168,48 +350,153 @@ private fun DownloadButton(
     onRemoveDownloadClicked: () -> Unit,
 ) {
     val view = LocalView.current
-    val (toolTipLabel, onClick) =
-        when (downloadStatus) {
-            DownloadStatus.NOT_DOWNLOADED -> {
-                stringResource(R.string.episode_controller_download) to
-                    {
-                        onDownloadClicked()
-                        view.performHapticFeedback(HapticFeedbackConstantsCompat.CONFIRM)
-                    }
-            }
+    val state = resolveDownloadButtonState(downloadStatus = downloadStatus, downloadProgress = downloadProgress)
+    val extendedColors = LocalExtendedColors.current
 
-            DownloadStatus.PAUSED,
-            DownloadStatus.QUEUED,
-            -> {
-                stringResource(R.string.episode_controller_queued) to
-                    {
-                        onCancelDownloadClicked()
-                        view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
-                    }
-            }
+    val (targetContainerColor, targetContentColor) =
+        when (state) {
+            is DownloadButtonState.NotDownloaded ->
+                MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
 
-            DownloadStatus.DOWNLOADING -> {
-                val downloadPercent = downloadProgress.times(100).toInt().toString()
-                stringResource(R.string.episode_controller_downloading, downloadPercent) to
-                    {
-                        onCancelDownloadClicked()
-                        view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
-                    }
-            }
+            is DownloadButtonState.QueuedOrPaused,
+            is DownloadButtonState.Downloading,
+            -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
 
-            DownloadStatus.DOWNLOADED -> {
-                stringResource(R.string.episode_controller_remove_download) to
-                    {
-                        onRemoveDownloadClicked()
-                        view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
-                    }
-            }
+            is DownloadButtonState.Downloaded ->
+                extendedColors.successContainer to extendedColors.onSuccessContainer
         }
-    ControlWithTooltip(
+
+    val containerColor = animateControlColor(targetContainerColor, label = "downloadButtonContainerColor")
+    val contentColor = animateControlColor(targetContentColor, label = "downloadButtonContentColor")
+
+    val (toolTipLabel, onClick) =
+        when (state) {
+            is DownloadButtonState.NotDownloaded ->
+                stringResource(id = state.contentDescriptionRes) to {
+                    onDownloadClicked()
+                    view.performHapticFeedback(HapticFeedbackConstantsCompat.CONFIRM)
+                    Unit
+                }
+
+            is DownloadButtonState.QueuedOrPaused ->
+                stringResource(id = state.contentDescriptionRes) to {
+                    onCancelDownloadClicked()
+                    view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
+                    Unit
+                }
+
+            is DownloadButtonState.Downloading ->
+                stringResource(id = state.contentDescriptionRes, state.percent.toString()) to {
+                    onCancelDownloadClicked()
+                    view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
+                    Unit
+                }
+
+            is DownloadButtonState.Downloaded ->
+                stringResource(id = state.contentDescriptionRes) to {
+                    onRemoveDownloadClicked()
+                    view.performHapticFeedback(HapticFeedbackConstantsCompat.REJECT)
+                    Unit
+                }
+        }
+
+    CircularActionWithTooltip(
         toolTipLabel = toolTipLabel,
-        onClicked = { onClick() },
+        containerColor = containerColor,
+        contentColor = contentColor,
+        onClicked = onClick,
     ) {
-        DownloadingIcon(downloadStatus = downloadStatus, progress = downloadProgress)
+        DownloadButtonIcon(
+            state = state,
+            contentColor = contentColor,
+            contentDescription = toolTipLabel,
+        )
+    }
+}
+
+@Composable
+private fun DownloadButtonIcon(
+    state: DownloadButtonState,
+    contentColor: Color,
+    contentDescription: String,
+) {
+    when (state) {
+        is DownloadButtonState.NotDownloaded -> {
+            Icon(
+                imageVector = Icons.Outlined.DownloadForOffline,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        is DownloadButtonState.QueuedOrPaused -> {
+            CircularDownloadRing(
+                icon = Icons.Filled.Schedule,
+                contentColor = contentColor,
+                contentDescription = contentDescription,
+            )
+        }
+
+        is DownloadButtonState.Downloading -> {
+            val animatedProgress by animateFloatAsState(
+                targetValue = state.progress,
+                animationSpec = tween(durationMillis = PROGRESS_ANIMATION_DURATION_MS),
+                label = "downloadProgress",
+            )
+            CircularDownloadRing(
+                icon = Icons.Filled.Stop,
+                contentColor = contentColor,
+                contentDescription = contentDescription,
+                progress = animatedProgress,
+            )
+        }
+
+        is DownloadButtonState.Downloaded -> {
+            Icon(
+                imageVector = Icons.Filled.DownloadDone,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CircularDownloadRing(
+    icon: ImageVector,
+    contentColor: Color,
+    contentDescription: String,
+    progress: Float? = null,
+) {
+    Box(
+        modifier = Modifier.size(ActionButtonSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        val trackColor = contentColor.copy(alpha = DOWNLOAD_TRACK_ALPHA)
+        if (progress != null) {
+            CircularProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.size(34.dp),
+                color = contentColor,
+                trackColor = trackColor,
+                strokeWidth = 2.5.dp,
+            )
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(34.dp),
+                color = contentColor,
+                trackColor = trackColor,
+                strokeWidth = 2.5.dp,
+            )
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = contentColor,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -227,226 +514,87 @@ private fun EpisodeMenu(
     onNotPlayedClicked: () -> Unit,
 ) {
     val context = LocalContext.current
+    val actions =
+        resolveEpisodeOverflowActions(
+            isFavorite = isFavorite,
+            isCompleted = episodeCompleted,
+            hasShareInfo = shareInfo != null,
+            allowSharingToNotificationJournal = allowSharingToNotificationJournal,
+        )
 
     Box {
-        IconButton(onClick = { onToggleMenu() }) {
+        IconButton(
+            onClick = onToggleMenu,
+            modifier = Modifier.size(OverflowButtonSize),
+        ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                modifier =
-                    Modifier
-                        .size(24.dp),
+                modifier = Modifier.size(20.dp),
                 contentDescription = stringResource(id = R.string.menu),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         BottomSheetDialog(
             show = showMenu,
             onDismissRequest = onToggleMenu,
         ) {
-            if (isFavorite) {
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.Favorite,
-                    text = stringResource(id = R.string.episode_controller_mark_not_favorite),
-                    onClick = {
-                        onToggleMenu()
-                        onNotFavoriteClicked()
-                    },
-                )
-            } else {
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.FavoriteBorder,
-                    text = stringResource(id = R.string.episode_controller_mark_favorite),
-                    onClick = {
-                        onToggleMenu()
-                        onFavoriteClicked()
-                    },
-                )
-            }
-            if (episodeCompleted) {
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.Check,
-                    text = stringResource(id = R.string.episode_controller_mark_not_played),
-                    onClick = {
-                        onToggleMenu()
-                        onNotPlayedClicked()
-                    },
-                )
-            } else {
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.Check,
-                    text = stringResource(id = R.string.episode_controller_mark_played),
-                    onClick = {
-                        onToggleMenu()
-                        onPlayedClicked()
-                    },
-                )
-            }
-            if (shareInfo != null) {
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.Share,
-                    text = stringResource(id = R.string.episode_controller_share),
-                    onClick = {
-                        onToggleMenu()
-                        context.sharePodcast(shareInfo)
-                    },
-                )
-            }
-            if (allowSharingToNotificationJournal && shareInfo != null) {
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.Share,
-                    text = stringResource(id = R.string.episode_controller_share_notification_journal),
-                    onClick = {
-                        onToggleMenu()
-                        context.sharePodcastWithNotificationJournal(shareInfo)
-                    },
-                )
-            }
-        }
-    }
-}
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                actions.forEach { action ->
+                    val (icon, onAction) =
+                        when (action) {
+                            is EpisodeOverflowAction.MarkFavorite ->
+                                Icons.Filled.FavoriteBorder to onFavoriteClicked
 
-@Composable
-private fun DownloadingIcon(
-    downloadStatus: DownloadStatus,
-    progress: Double,
-    modifier: Modifier = Modifier,
-) {
-    val strokeColor =
-        if (downloadStatus == DownloadStatus.DOWNLOADING || downloadStatus == DownloadStatus.DOWNLOADED) {
-            LocalExtendedColors.current.success
-        } else {
-            MaterialTheme.colorScheme.primary
-        }
-    val strokeWidth =
-        with(LocalDensity.current) {
-            2.dp.toPx()
-        }
-    Box(
-        modifier =
-            modifier
-                .size(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (downloadStatus == DownloadStatus.DOWNLOADING || downloadStatus == DownloadStatus.DOWNLOADED) {
-            val fillColor = LocalExtendedColors.current.success
-            val sweepAngle = remember(Unit) { Animatable(0f) }
-            LaunchedEffect(progress) {
-                sweepAngle.animateTo(
-                    targetValue = (360 * progress).toFloat(),
-                    animationSpec =
-                        tween(
-                            durationMillis = 200,
-                            easing = LinearEasing,
-                        ),
-                )
-            }
-            Box(
-                modifier =
-                    modifier
-                        .size(20.dp)
-                        .drawBehind {
-                            drawArc(
-                                color = fillColor,
-                                startAngle = -90f,
-                                sweepAngle = sweepAngle.value,
-                                useCenter = true,
-                                size = size,
-                            )
-                        },
-            )
-        }
-        if (downloadStatus == DownloadStatus.NOT_DOWNLOADED ||
-            downloadStatus == DownloadStatus.DOWNLOADING ||
-            downloadStatus == DownloadStatus.DOWNLOADED
-        ) {
-            Box(
-                modifier =
-                    modifier
-                        .size(18.dp)
-                        .drawBehind {
-                            drawCircle(
-                                color = strokeColor,
-                                style = Stroke(width = strokeWidth),
-                            )
-                        },
-            )
-        }
-        if (downloadStatus == DownloadStatus.QUEUED || downloadStatus == DownloadStatus.PAUSED) {
-            val gapColor = MaterialTheme.colorScheme.background
+                            is EpisodeOverflowAction.MarkNotFavorite ->
+                                Icons.Filled.Favorite to onNotFavoriteClicked
 
-            fun DrawScope.arc(startAngle: Float) =
-                drawArc(
-                    color = gapColor,
-                    startAngle = startAngle,
-                    sweepAngle = 1f,
-                    useCenter = true,
-                    size = size,
-                    // Adding 1f to width because otherwise there's a thin circle that appears throughout
-                    style = Stroke(width = strokeWidth + 1f),
-                )
-            Box(
-                modifier =
-                    modifier
-                        .size(18.dp)
-                        .drawBehind {
-                            drawCircle(
-                                color = strokeColor,
-                                style = Stroke(width = strokeWidth),
-                            )
-                            arc(startAngle = -90f)
-                            arc(startAngle = -44.5f)
-                            arc(startAngle = -1f)
-                            arc(startAngle = 44.5f)
-                            arc(startAngle = 89f)
+                            is EpisodeOverflowAction.MarkPlayed ->
+                                Icons.Filled.Check to onPlayedClicked
+
+                            is EpisodeOverflowAction.MarkNotPlayed ->
+                                Icons.Filled.Check to onNotPlayedClicked
+
+                            is EpisodeOverflowAction.Share ->
+                                Icons.Filled.Share to { shareInfo?.let(context::sharePodcast); Unit }
+
+                            is EpisodeOverflowAction.ShareNotificationJournal ->
+                                Icons.Filled.Share to {
+                                    shareInfo?.let(context::sharePodcastWithNotificationJournal)
+                                    Unit
+                                }
+                        }
+                    BottomSheetDialogMenuItem(
+                        startIcon = icon,
+                        text = stringResource(id = action.labelRes),
+                        onClick = {
+                            onToggleMenu()
+                            onAction()
                         },
-            )
+                    )
+                }
+            }
         }
-        Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_down_inverse),
-            contentDescription = null,
-            tint =
-                if (downloadStatus == DownloadStatus.DOWNLOADED || downloadStatus == DownloadStatus.DOWNLOADING) {
-                    MaterialTheme.colorScheme.background
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            modifier = Modifier.size(24.dp),
-        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ControlWithTooltip(
-    icon: ImageVector,
-    @StringRes toolTipLabelRes: Int,
-    useTint: Boolean = false,
-    onClicked: () -> Unit,
-) {
-    ControlWithTooltip(
-        toolTipLabel = stringResource(toolTipLabelRes),
-        onClicked = onClicked,
-    ) {
-        val color =
-            if (useTint) {
-                LocalExtendedColors.current.success
-            } else {
-                MaterialTheme.colorScheme.primary
-            }
-        Icon(imageVector = icon, contentDescription = "", tint = color, modifier = Modifier.size(24.dp))
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ControlWithTooltip(
+private fun CircularActionWithTooltip(
     toolTipLabel: String,
+    containerColor: Color,
+    contentColor: Color,
     onClicked: () -> Unit,
-    icon: @Composable () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val state = rememberTooltipState()
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
             PlainTooltip {
                 Text(toolTipLabel)
@@ -454,8 +602,20 @@ private fun ControlWithTooltip(
         },
         state = state,
     ) {
-        IconButton(onClick = onClicked) {
-            icon()
+        Surface(
+            shape = CircleShape,
+            color = containerColor,
+            contentColor = contentColor,
+            modifier =
+                Modifier
+                    .size(ActionButtonSize)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClicked)
+                    .semantics { contentDescription = toolTipLabel },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                content()
+            }
         }
     }
 }
@@ -489,6 +649,29 @@ private fun EpisodeControlsPreview_IsNotPlaying() {
     PreviewTheme {
         EpisodeControls(
             episode(),
+            playingState = PlayingState.NOT_PLAYING,
+            allowSharingToNotificationJournal = false,
+            onPlayClicked = { },
+            onPauseClicked = { },
+            onAddToQueueClicked = { },
+            onRemoveFromQueueClicked = { },
+            onDownloadClicked = { },
+            onRemoveDownloadClicked = { },
+            onCancelDownloadClicked = { },
+            onPlayedClicked = { },
+            onNotPlayedClicked = { },
+            onFavoriteClicked = { },
+            onNotFavoriteClicked = { },
+        )
+    }
+}
+
+@ThemePreview
+@Composable
+private fun EpisodeControlsPreview_IsInProgress() {
+    PreviewTheme {
+        EpisodeControls(
+            episode().copy(progressInSeconds = 1_800),
             playingState = PlayingState.NOT_PLAYING,
             allowSharingToNotificationJournal = false,
             onPlayClicked = { },
@@ -600,7 +783,7 @@ private fun EpisodeControlsPreview_IsDownloaded() {
 
 @ThemePreview
 @Composable
-private fun EpisodeControlsPreview_IsNotNotDownloaded() {
+private fun EpisodeControlsPreview_IsNotDownloaded() {
     PreviewTheme {
         EpisodeControls(
             episode(downloadStatus = DownloadStatus.NOT_DOWNLOADED),
@@ -623,10 +806,33 @@ private fun EpisodeControlsPreview_IsNotNotDownloaded() {
 
 @ThemePreview
 @Composable
+private fun EpisodeControlsPreview_IsQueued() {
+    PreviewTheme {
+        EpisodeControls(
+            episode(downloadStatus = DownloadStatus.QUEUED),
+            playingState = PlayingState.NOT_PLAYING,
+            allowSharingToNotificationJournal = false,
+            onPlayClicked = { },
+            onPauseClicked = { },
+            onAddToQueueClicked = { },
+            onRemoveFromQueueClicked = { },
+            onDownloadClicked = { },
+            onRemoveDownloadClicked = { },
+            onCancelDownloadClicked = { },
+            onPlayedClicked = { },
+            onNotPlayedClicked = { },
+            onFavoriteClicked = { },
+            onNotFavoriteClicked = { },
+        )
+    }
+}
+
+@ThemePreview
+@Composable
 private fun EpisodeControlsPreview_IsDownloading() {
     PreviewTheme {
         EpisodeControls(
-            episode(downloadStatus = DownloadStatus.DOWNLOADING, downloadProgress = 0.5),
+            episode(downloadStatus = DownloadStatus.DOWNLOADING, downloadProgress = 0.65),
             playingState = PlayingState.NOT_PLAYING,
             allowSharingToNotificationJournal = false,
             onPlayClicked = { },

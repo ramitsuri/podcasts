@@ -1,13 +1,15 @@
 package com.ramitsuri.podcasts.android.ui.components
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,24 +21,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.LocalExtendedColors
@@ -44,8 +53,121 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.utils.minutesFormatted
 import com.ramitsuri.podcasts.model.PlayingState
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+
+private const val STATE_CHANGE_DURATION_MS = 120
+private val StateChangeEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val WAVE_ANIMATION_DURATION_MS = 1100
+private const val WAVE_CYCLES = 2f
+private const val WAVE_STEPS = 24
+private const val IN_PROGRESS_FILL_ALPHA = 0.14f
+private const val TRACK_ALPHA = 0.25f
+
+@Composable
+internal fun animateControlColor(
+    targetValue: Color,
+    label: String,
+): Color =
+    animateColorAsState(
+        targetValue = targetValue,
+        animationSpec = tween(durationMillis = STATE_CHANGE_DURATION_MS, easing = StateChangeEasing),
+        label = label,
+    ).value
+
+internal sealed interface PlayPillState {
+    val contentDescriptionRes: Int
+    val hasLabel: Boolean
+
+    data class Playing(
+        @StringRes val labelRes: Int,
+        @StringRes override val contentDescriptionRes: Int,
+    ) : PlayPillState {
+        override val hasLabel: Boolean = true
+    }
+
+    data class Loading(
+        @StringRes override val contentDescriptionRes: Int,
+    ) : PlayPillState {
+        override val hasLabel: Boolean = false
+    }
+
+    data class Completed(
+        @StringRes val labelRes: Int,
+        @StringRes override val contentDescriptionRes: Int,
+    ) : PlayPillState {
+        override val hasLabel: Boolean = true
+    }
+
+    data class InProgress(
+        val remainingMinutes: Long?,
+        val progress: Float,
+        @StringRes override val contentDescriptionRes: Int,
+    ) : PlayPillState {
+        override val hasLabel: Boolean = remainingMinutes != null
+    }
+
+    data class Unplayed(
+        val totalMinutes: Long?,
+        @StringRes override val contentDescriptionRes: Int,
+    ) : PlayPillState {
+        override val hasLabel: Boolean = totalMinutes != null
+    }
+}
+
+internal fun resolvePlayPillState(
+    playingState: PlayingState,
+    isCompleted: Boolean,
+    hasBeenPlayed: Boolean,
+    remainingDuration: Duration?,
+    progress: Float,
+): PlayPillState =
+    when (playingState) {
+        PlayingState.PLAYING ->
+            PlayPillState.Playing(
+                labelRes = R.string.play_state_button_playing,
+                contentDescriptionRes = R.string.pause,
+            )
+
+        PlayingState.LOADING ->
+            PlayPillState.Loading(
+                contentDescriptionRes = R.string.play_state_button_loading,
+            )
+
+        PlayingState.NOT_PLAYING ->
+            when {
+                isCompleted ->
+                    PlayPillState.Completed(
+                        labelRes = R.string.play_state_button_completed,
+                        contentDescriptionRes = R.string.play,
+                    )
+
+                hasBeenPlayed ->
+                    PlayPillState.InProgress(
+                        remainingMinutes = remainingDuration?.inWholeMinutes,
+                        progress = progress.coerceIn(0f, 1f),
+                        contentDescriptionRes = R.string.play,
+                    )
+
+                else ->
+                    PlayPillState.Unplayed(
+                        totalMinutes = remainingDuration?.inWholeMinutes,
+                        contentDescriptionRes = R.string.play,
+                    )
+            }
+    }
+
+internal fun episodePlayProgress(
+    durationSeconds: Int?,
+    progressInSeconds: Int,
+): Float {
+    if (durationSeconds == null || durationSeconds <= 0 || progressInSeconds <= 0) {
+        return 0f
+    }
+    return (progressInSeconds.toFloat() / durationSeconds.toFloat()).coerceIn(0f, 1f)
+}
 
 @Composable
 fun PlayStateButton(
@@ -53,188 +175,240 @@ fun PlayStateButton(
     isCompleted: Boolean,
     hasBeenPlayed: Boolean,
     remainingDuration: Duration?,
+    progress: Float = 0f,
     onClick: () -> Unit,
 ) {
-    Row(
+    val pillState =
+        resolvePlayPillState(
+            playingState = playingState,
+            isCompleted = isCompleted,
+            hasBeenPlayed = hasBeenPlayed,
+            remainingDuration = remainingDuration,
+            progress = progress,
+        )
+
+    val (targetContainerColor, targetContentColor) =
+        when (pillState) {
+            is PlayPillState.Playing,
+            is PlayPillState.Loading,
+            -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+
+            is PlayPillState.Completed ->
+                MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+
+            is PlayPillState.InProgress,
+            is PlayPillState.Unplayed,
+            -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        }
+
+    val containerColor = animateControlColor(targetContainerColor, label = "playPillContainerColor")
+    val contentColor = animateControlColor(targetContentColor, label = "playPillContentColor")
+
+    val progressFillColor = MaterialTheme.colorScheme.primary.copy(alpha = IN_PROGRESS_FILL_ALPHA)
+    val inProgressFraction = (pillState as? PlayPillState.InProgress)?.progress ?: 0f
+
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
         modifier =
             Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .border(
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)),
-                    shape = RoundedCornerShape(8.dp),
-                )
-                .clickable(onClick = onClick)
-                .padding(vertical = 4.dp, horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+                .clip(CircleShape)
+                .clickable(
+                    enabled = pillState !is PlayPillState.Loading,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
     ) {
-        when (playingState) {
-            PlayingState.PLAYING -> {
-                Playing()
-            }
+        Row(
+            modifier =
+                Modifier
+                    .drawBehind {
+                        if (inProgressFraction > 0f) {
+                            drawRect(
+                                color = progressFillColor,
+                                size = Size(width = size.width * inProgressFraction, height = size.height),
+                            )
+                        }
+                    }
+                    .height(36.dp)
+                    .padding(horizontal = if (pillState.hasLabel) 16.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            when (pillState) {
+                is PlayPillState.Playing -> {
+                    PlayingContent(
+                        labelRes = pillState.labelRes,
+                        contentDescriptionRes = pillState.contentDescriptionRes,
+                        contentColor = contentColor,
+                    )
+                }
 
-            PlayingState.NOT_PLAYING -> {
-                if (isCompleted) {
-                    Completed()
-                } else {
-                    Paused(
-                        hasBeenPlayed = hasBeenPlayed,
-                        remainingDuration = remainingDuration,
+                is PlayPillState.Loading -> {
+                    LoadingContent(
+                        contentDescriptionRes = pillState.contentDescriptionRes,
+                        contentColor = contentColor,
+                    )
+                }
+
+                is PlayPillState.Completed -> {
+                    CompletedContent(
+                        labelRes = pillState.labelRes,
+                        contentDescriptionRes = pillState.contentDescriptionRes,
+                        contentColor = contentColor,
+                    )
+                }
+
+                is PlayPillState.InProgress -> {
+                    DurationPlayContent(
+                        minutes = pillState.remainingMinutes,
+                        suffix = stringResource(id = R.string.play_state_button_left),
+                        contentDescriptionRes = pillState.contentDescriptionRes,
+                        contentColor = contentColor,
+                    )
+                }
+
+                is PlayPillState.Unplayed -> {
+                    DurationPlayContent(
+                        minutes = pillState.totalMinutes,
+                        suffix = "",
+                        contentDescriptionRes = pillState.contentDescriptionRes,
+                        contentColor = contentColor,
                     )
                 }
             }
-
-            PlayingState.LOADING -> {
-                Loading()
-            }
         }
     }
 }
 
 @Composable
-private fun Completed() {
+private fun CompletedContent(
+    @StringRes labelRes: Int,
+    @StringRes contentDescriptionRes: Int,
+    contentColor: Color,
+) {
     Icon(
         imageVector = Icons.Filled.Check,
-        contentDescription = "",
+        contentDescription = stringResource(id = contentDescriptionRes),
         tint = LocalExtendedColors.current.success,
+        modifier = Modifier.size(18.dp),
     )
-    Spacer(modifier = Modifier.width(8.dp))
+    Spacer(modifier = Modifier.width(6.dp))
     Text(
-        text = stringResource(id = R.string.play_state_button_completed),
-        style = MaterialTheme.typography.bodySmall,
+        text = stringResource(id = labelRes),
+        style = MaterialTheme.typography.labelLarge,
+        color = contentColor,
     )
 }
 
 @Composable
-private fun Playing() {
-    PlayingIndicator()
-    Spacer(modifier = Modifier.width(8.dp))
+private fun PlayingContent(
+    @StringRes labelRes: Int,
+    @StringRes contentDescriptionRes: Int,
+    contentColor: Color,
+) {
+    PlayingWaveIndicator(
+        color = contentColor,
+        contentDescription = stringResource(id = contentDescriptionRes),
+    )
+    Spacer(modifier = Modifier.width(6.dp))
     Text(
-        text = stringResource(id = R.string.play_state_button_playing),
-        style = MaterialTheme.typography.bodySmall,
+        text = stringResource(id = labelRes),
+        style = MaterialTheme.typography.labelLarge,
+        color = contentColor,
     )
 }
 
 @Composable
-private fun PlayingIndicator() {
+private fun PlayingWaveIndicator(
+    color: Color,
+    contentDescription: String,
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "playing wave indicator")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = WAVE_ANIMATION_DURATION_MS, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+        label = "playing wave phase",
+    )
     Box(
         modifier =
             Modifier
-                .size(24.dp)
-                .padding(horizontal = 4.dp),
+                .size(width = 20.dp, height = 16.dp)
+                .semantics { this.contentDescription = contentDescription },
     ) {
-        val color = MaterialTheme.colorScheme.primary
-        val infiniteTransition = rememberInfiniteTransition(label = "playing indicator")
-        val density = LocalDensity.current
-        val firstLineHeight by infiniteTransition.animateFloat(
-            initialValue = with(density) { 8.dp.toPx() },
-            targetValue = with(density) { 2.dp.toPx() },
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(100),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "",
-        )
-        val middleLineHeight by infiniteTransition.animateFloat(
-            initialValue = with(density) { 16.dp.toPx() },
-            targetValue = with(density) { 6.dp.toPx() },
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(200),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "",
-        )
-        val lastLineHeight by infiniteTransition.animateFloat(
-            initialValue = with(density) { 8.dp.toPx() },
-            targetValue = with(density) { 3.dp.toPx() },
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(150),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "",
-        )
-        Canvas(
-            modifier =
-                Modifier
-                    .fillMaxSize(),
-        ) {
-            val lineWidth = 4.dp.toPx()
-            val spacingBetweenLines = 2.dp.toPx()
-            val lineStartY = 20.dp.toPx() // 4dp space at the bottom in 24dp box
-            drawLine(
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val midY = size.height / 2f
+            val amplitude = size.height * 0.28f
+            val strokeWidth = 2.dp.toPx()
+            val path = Path()
+            for (step in 0..WAVE_STEPS) {
+                val fraction = step.toFloat() / WAVE_STEPS
+                val x = fraction * size.width
+                val angle = fraction * WAVE_CYCLES * (2f * PI).toFloat() - phase
+                val y = midY + amplitude * sin(angle)
+                if (step == 0) {
+                    path.moveTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                }
+            }
+            drawPath(
+                path = path,
                 color = color,
-                start = Offset(lineWidth, lineStartY),
-                end = Offset(lineWidth, lineStartY - firstLineHeight),
-                strokeWidth = lineWidth,
-            )
-            drawLine(
-                color = color,
-                start = Offset((lineWidth * 2) + spacingBetweenLines, lineStartY),
-                end = Offset((lineWidth * 2) + spacingBetweenLines, lineStartY - middleLineHeight),
-                strokeWidth = lineWidth,
-            )
-            drawLine(
-                color = color,
-                start = Offset((lineWidth * 3) + (spacingBetweenLines * 2), lineStartY),
-                end = Offset((lineWidth * 3) + (spacingBetweenLines * 2), lineStartY - lastLineHeight),
-                strokeWidth = lineWidth,
+                style =
+                    Stroke(
+                        width = strokeWidth,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
             )
         }
     }
 }
 
 @Composable
-private fun Paused(
-    hasBeenPlayed: Boolean,
-    remainingDuration: Duration?,
+private fun DurationPlayContent(
+    minutes: Long?,
+    suffix: String,
+    @StringRes contentDescriptionRes: Int,
+    contentColor: Color,
 ) {
-    val minutes by remember {
-        derivedStateOf {
-            remainingDuration?.inWholeMinutes
-        }
-    }
     Icon(
-        imageVector = Icons.Filled.PlayCircleOutline,
-        contentDescription = "",
-        tint = MaterialTheme.colorScheme.primary,
+        imageVector = Icons.Filled.PlayArrow,
+        contentDescription = stringResource(id = contentDescriptionRes),
+        tint = contentColor,
+        modifier = Modifier.size(18.dp),
     )
     minutes?.let {
-        Spacer(modifier = Modifier.width(8.dp))
-        val suffix =
-            if (hasBeenPlayed) {
-                stringResource(id = R.string.play_state_button_left)
-            } else {
-                ""
-            }
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = minutesFormatted(minutes = it, suffix = suffix),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            color = contentColor,
         )
     }
 }
 
 @Composable
-private fun Loading() {
-    Column(
-        modifier = Modifier.height(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        LinearProgressIndicator(
-            modifier =
-                Modifier
-                    .width(16.dp)
-                    .height(2.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-        )
-    }
-    Spacer(modifier = Modifier.width(8.dp))
-    Text(
-        text = stringResource(id = R.string.play_state_button_loading),
-        style = MaterialTheme.typography.bodySmall,
+private fun LoadingContent(
+    @StringRes contentDescriptionRes: Int,
+    contentColor: Color,
+) {
+    val loadingLabel = stringResource(id = contentDescriptionRes)
+    CircularProgressIndicator(
+        modifier =
+            Modifier
+                .size(18.dp)
+                .semantics { contentDescription = loadingLabel },
+        strokeWidth = 2.dp,
+        color = contentColor,
+        trackColor = contentColor.copy(alpha = TRACK_ALPHA),
     )
 }
 
@@ -280,6 +454,7 @@ private fun PausedPreview_HasBeenPlayed() {
                 hasBeenPlayed = true,
                 remainingDuration = 65.minutes,
                 isCompleted = false,
+                progress = 0.45f,
                 onClick = { },
             )
         }
@@ -312,6 +487,7 @@ private fun PausedPreview_HasBeenPlayed_JustMinutes() {
                 hasBeenPlayed = true,
                 remainingDuration = 32.minutes,
                 isCompleted = false,
+                progress = 0.6f,
                 onClick = { },
             )
         }
