@@ -68,8 +68,8 @@ import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
-import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
+import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
@@ -588,38 +588,30 @@ private fun QueueSortMenu(
     onEpisodesSortRequested: (QueueSort) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    BottomSheetDialog(
+    BottomSheetMenu(
         show = showMenu,
         onDismissRequest = onDismiss,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.queue_sort_duration_shortest),
-                onClick = { onEpisodesSortRequested(QueueSort.SHORTEST) },
-            )
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.queue_sort_duration_longest),
-                onClick = { onEpisodesSortRequested(QueueSort.LONGEST) },
-            )
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.queue_sort_oldest),
-                onClick = { onEpisodesSortRequested(QueueSort.OLDEST) },
-            )
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.queue_sort_newest),
-                onClick = { onEpisodesSortRequested(QueueSort.NEWEST) },
-            )
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.queue_sort_podcast),
-                onClick = { onEpisodesSortRequested(QueueSort.PODCAST) },
-            )
-        }
+        BottomSheetDialogMenuItem(
+            text = stringResource(id = R.string.queue_sort_duration_shortest),
+            onClick = { onEpisodesSortRequested(QueueSort.SHORTEST) },
+        )
+        BottomSheetDialogMenuItem(
+            text = stringResource(id = R.string.queue_sort_duration_longest),
+            onClick = { onEpisodesSortRequested(QueueSort.LONGEST) },
+        )
+        BottomSheetDialogMenuItem(
+            text = stringResource(id = R.string.queue_sort_oldest),
+            onClick = { onEpisodesSortRequested(QueueSort.OLDEST) },
+        )
+        BottomSheetDialogMenuItem(
+            text = stringResource(id = R.string.queue_sort_newest),
+            onClick = { onEpisodesSortRequested(QueueSort.NEWEST) },
+        )
+        BottomSheetDialogMenuItem(
+            text = stringResource(id = R.string.queue_sort_podcast),
+            onClick = { onEpisodesSortRequested(QueueSort.PODCAST) },
+        )
     }
 }
 

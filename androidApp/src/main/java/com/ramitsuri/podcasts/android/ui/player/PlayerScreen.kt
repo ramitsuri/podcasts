@@ -74,6 +74,7 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
+import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.SleepTimerControl
 import com.ramitsuri.podcasts.android.ui.components.SpeedControl
@@ -481,31 +482,23 @@ private fun PlayerScreenExpanded(
             hasShareInfo = shareInfo != null,
             allowSharingToNotificationJournal = allowSharingToNotificationJournal,
         )
-    BottomSheetDialog(
+    BottomSheetMenu(
         show = showShareChooser && shareOptions.isNotEmpty(),
         onDismissRequest = onDismissShareChooser,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            shareOptions.forEach { option ->
-                BottomSheetDialogMenuItem(
-                    startIcon = Icons.Filled.Share,
-                    text = stringResource(id = option.labelRes),
-                    onClick = {
-                        onDismissShareChooser()
-                        when (option) {
-                            is PlayerShareOption.Share -> shareInfo?.let(context::sharePodcast)
-                            is PlayerShareOption.ShareWithNotificationJournal ->
-                                shareInfo?.let(context::sharePodcastWithNotificationJournal)
-                        }
-                    },
-                )
-            }
+        shareOptions.forEach { option ->
+            BottomSheetDialogMenuItem(
+                startIcon = Icons.Filled.Share,
+                text = stringResource(id = option.labelRes),
+                onClick = {
+                    onDismissShareChooser()
+                    when (option) {
+                        is PlayerShareOption.Share -> shareInfo?.let(context::sharePodcast)
+                        is PlayerShareOption.ShareWithNotificationJournal ->
+                            shareInfo?.let(context::sharePodcastWithNotificationJournal)
+                    }
+                },
+            )
         }
     }
 }

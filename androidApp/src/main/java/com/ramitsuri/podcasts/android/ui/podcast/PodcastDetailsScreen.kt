@@ -62,7 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +79,7 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
+import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
@@ -482,140 +482,111 @@ private fun EpisodesMenu(
             contentDescription = stringResource(id = R.string.menu),
             onClick = onToggleMenu,
         )
-        BottomSheetDialog(
+        BottomSheetMenu(
             show = showMenu,
             onDismissRequest = onToggleMenu,
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // Sort order
-                if (showSortOrder) {
-                    val sortTextResId =
-                        when (sortOrder) {
-                            EpisodeSortOrder.DATE_PUBLISHED_DESC -> R.string.podcast_details_sort_by_publish_asc
-                            EpisodeSortOrder.DATE_PUBLISHED_ASC -> R.string.podcast_details_sort_by_publish_desc
-                        }
-                    SheetOptionRow(
-                        icon = Icons.AutoMirrored.Filled.Sort,
-                        text = stringResource(id = sortTextResId),
-                        onClick = {
-                            onToggleMenu()
-                            onSortOrderClicked()
-                        },
-                    )
-                }
+            // Sort order
+            if (showSortOrder) {
+                val sortTextResId =
+                    when (sortOrder) {
+                        EpisodeSortOrder.DATE_PUBLISHED_DESC -> R.string.podcast_details_sort_by_publish_asc
+                        EpisodeSortOrder.DATE_PUBLISHED_ASC -> R.string.podcast_details_sort_by_publish_desc
+                    }
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.AutoMirrored.Filled.Sort,
+                    text = stringResource(id = sortTextResId),
+                    onClick = {
+                        onToggleMenu()
+                        onSortOrderClicked()
+                    },
+                )
+            }
 
-                // Show Completed Episodes
-                if (showCompletedEpisodesMenuItem) {
-                    val showCompletedTextResId =
-                        if (showCompletedEpisodes) {
-                            R.string.podcast_details_hide_completed_episodes
-                        } else {
-                            R.string.podcast_details_show_completed_episodes
-                        }
-                    val icon =
-                        if (showCompletedEpisodes) {
-                            Icons.Outlined.VisibilityOff
-                        } else {
-                            Icons.Outlined.Visibility
-                        }
-                    SheetOptionRow(
-                        icon = icon,
-                        text = stringResource(id = showCompletedTextResId),
-                        onClick = {
-                            onToggleMenu()
-                            toggleShowCompletedEpisodesClicked()
-                        },
-                    )
-                }
+            // Show Completed Episodes
+            if (showCompletedEpisodesMenuItem) {
+                val showCompletedTextResId =
+                    if (showCompletedEpisodes) {
+                        R.string.podcast_details_hide_completed_episodes
+                    } else {
+                        R.string.podcast_details_show_completed_episodes
+                    }
+                val icon =
+                    if (showCompletedEpisodes) {
+                        Icons.Outlined.VisibilityOff
+                    } else {
+                        Icons.Outlined.Visibility
+                    }
+                BottomSheetDialogMenuItem(
+                    startIcon = icon,
+                    text = stringResource(id = showCompletedTextResId),
+                    onClick = {
+                        onToggleMenu()
+                        toggleShowCompletedEpisodesClicked()
+                    },
+                )
+            }
 
-                // Show Search Episodes
-                if (showSearchEpisodes) {
-                    SheetOptionRow(
-                        icon = Icons.Default.Search,
-                        text = stringResource(id = R.string.podcast_details_search_episodes),
-                        onClick = {
-                            onToggleMenu()
-                            onSearchEpisodes()
-                        },
-                    )
-                }
+            // Show Search Episodes
+            if (showSearchEpisodes) {
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.Default.Search,
+                    text = stringResource(id = R.string.podcast_details_search_episodes),
+                    onClick = {
+                        onToggleMenu()
+                        onSearchEpisodes()
+                    },
+                )
+            }
 
-                // Mark Played
-                if (showMarkAsPlayed) {
-                    SheetOptionRow(
-                        icon = Icons.Outlined.CheckCircle,
-                        text = stringResource(id = R.string.podcast_details_mark_selected_as_played),
-                        onClick = {
-                            onToggleMenu()
-                            onMarkSelectedAsPlayed()
-                        },
-                    )
-                }
+            // Mark Played
+            if (showMarkAsPlayed) {
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.Outlined.CheckCircle,
+                    text = stringResource(id = R.string.podcast_details_mark_selected_as_played),
+                    onClick = {
+                        onToggleMenu()
+                        onMarkSelectedAsPlayed()
+                    },
+                )
+            }
 
-                // Mark Not Played
-                if (showMarkAsNotPlayed) {
-                    SheetOptionRow(
-                        icon = Icons.Outlined.RadioButtonUnchecked,
-                        text = stringResource(id = R.string.podcast_details_mark_selected_as_not_played),
-                        onClick = {
-                            onToggleMenu()
-                            onMarkSelectedAsNotPlayed()
-                        },
-                    )
-                }
+            // Mark Not Played
+            if (showMarkAsNotPlayed) {
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.Outlined.RadioButtonUnchecked,
+                    text = stringResource(id = R.string.podcast_details_mark_selected_as_not_played),
+                    onClick = {
+                        onToggleMenu()
+                        onMarkSelectedAsNotPlayed()
+                    },
+                )
+            }
 
-                // Select All
-                if (showSelectAll) {
-                    SheetOptionRow(
-                        icon = Icons.Outlined.SelectAll,
-                        text = stringResource(id = R.string.podcast_details_select_all_episodes),
-                        onClick = {
-                            onToggleMenu()
-                            onSelectAllClicked()
-                        },
-                    )
-                }
+            // Select All
+            if (showSelectAll) {
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.Outlined.SelectAll,
+                    text = stringResource(id = R.string.podcast_details_select_all_episodes),
+                    onClick = {
+                        onToggleMenu()
+                        onSelectAllClicked()
+                    },
+                )
+            }
 
-                // Unselect All
-                if (showUnselectAll) {
-                    SheetOptionRow(
-                        icon = Icons.Outlined.Deselect,
-                        text = stringResource(id = R.string.podcast_details_unselect_all_episodes),
-                        onClick = {
-                            onToggleMenu()
-                            onUnselectAllClicked()
-                        },
-                    )
-                }
+            // Unselect All
+            if (showUnselectAll) {
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.Outlined.Deselect,
+                    text = stringResource(id = R.string.podcast_details_unselect_all_episodes),
+                    onClick = {
+                        onToggleMenu()
+                        onUnselectAllClicked()
+                    },
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun SheetOptionRow(
-    icon: ImageVector,
-    text: String,
-    switchState: SwitchState? = null,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        BottomSheetDialogMenuItem(
-            startIcon = icon,
-            text = text,
-            switchState = switchState,
-            onClick = onClick,
-        )
     }
 }
 
@@ -1006,39 +977,31 @@ private fun SubscribeButton(
                 )
             }
         }
-        BottomSheetDialog(
+        BottomSheetMenu(
             show = showMenu,
             onDismissRequest = { showMenu = false },
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SheetOptionRow(
-                    icon = Icons.Outlined.ArrowCircleDown,
-                    text = stringResource(id = R.string.auto_download_new_episodes),
-                    switchState = SwitchState(autoDownloadNewEpisodes),
-                    onClick = toggleAutoDownloadClicked,
+            BottomSheetDialogMenuItem(
+                startIcon = Icons.Outlined.ArrowCircleDown,
+                text = stringResource(id = R.string.auto_download_new_episodes),
+                switchState = SwitchState(autoDownloadNewEpisodes),
+                onClick = toggleAutoDownloadClicked,
+            )
+            BottomSheetDialogMenuItem(
+                startIcon = Icons.AutoMirrored.Default.PlaylistAdd,
+                text = stringResource(id = R.string.auto_add_to_queue_new_episodes),
+                switchState = SwitchState(autoAddToQueueNewEpisodes),
+                onClick = toggleAutoAddToQueueClicked,
+            )
+            if (subscribed) {
+                BottomSheetDialogMenuItem(
+                    startIcon = Icons.Outlined.DoNotDisturbOn,
+                    text = stringResource(id = R.string.unsubscribe),
+                    onClick = {
+                        showMenu = false
+                        onUnsubscribeClicked()
+                    },
                 )
-                SheetOptionRow(
-                    icon = Icons.AutoMirrored.Default.PlaylistAdd,
-                    text = stringResource(id = R.string.auto_add_to_queue_new_episodes),
-                    switchState = SwitchState(autoAddToQueueNewEpisodes),
-                    onClick = toggleAutoAddToQueueClicked,
-                )
-                if (subscribed) {
-                    SheetOptionRow(
-                        icon = Icons.Outlined.DoNotDisturbOn,
-                        text = stringResource(id = R.string.unsubscribe),
-                        onClick = {
-                            showMenu = false
-                            onUnsubscribeClicked()
-                        },
-                    )
-                }
             }
         }
     }

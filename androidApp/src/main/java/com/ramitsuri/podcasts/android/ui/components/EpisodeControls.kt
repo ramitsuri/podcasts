@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -534,50 +533,42 @@ private fun EpisodeMenu(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        BottomSheetDialog(
+        BottomSheetMenu(
             show = showMenu,
             onDismissRequest = onToggleMenu,
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                actions.forEach { action ->
-                    val (icon, onAction) =
-                        when (action) {
-                            is EpisodeOverflowAction.MarkFavorite ->
-                                Icons.Filled.FavoriteBorder to onFavoriteClicked
+            actions.forEach { action ->
+                val (icon, onAction) =
+                    when (action) {
+                        is EpisodeOverflowAction.MarkFavorite ->
+                            Icons.Filled.FavoriteBorder to onFavoriteClicked
 
-                            is EpisodeOverflowAction.MarkNotFavorite ->
-                                Icons.Filled.Favorite to onNotFavoriteClicked
+                        is EpisodeOverflowAction.MarkNotFavorite ->
+                            Icons.Filled.Favorite to onNotFavoriteClicked
 
-                            is EpisodeOverflowAction.MarkPlayed ->
-                                Icons.Filled.Check to onPlayedClicked
+                        is EpisodeOverflowAction.MarkPlayed ->
+                            Icons.Filled.Check to onPlayedClicked
 
-                            is EpisodeOverflowAction.MarkNotPlayed ->
-                                Icons.Filled.Check to onNotPlayedClicked
+                        is EpisodeOverflowAction.MarkNotPlayed ->
+                            Icons.Filled.Check to onNotPlayedClicked
 
-                            is EpisodeOverflowAction.Share ->
-                                Icons.Filled.Share to { shareInfo?.let(context::sharePodcast); Unit }
+                        is EpisodeOverflowAction.Share ->
+                            Icons.Filled.Share to { shareInfo?.let(context::sharePodcast); Unit }
 
-                            is EpisodeOverflowAction.ShareNotificationJournal ->
-                                Icons.Filled.Share to {
-                                    shareInfo?.let(context::sharePodcastWithNotificationJournal)
-                                    Unit
-                                }
-                        }
-                    BottomSheetDialogMenuItem(
-                        startIcon = icon,
-                        text = stringResource(id = action.labelRes),
-                        onClick = {
-                            onToggleMenu()
-                            onAction()
-                        },
-                    )
-                }
+                        is EpisodeOverflowAction.ShareNotificationJournal ->
+                            Icons.Filled.Share to {
+                                shareInfo?.let(context::sharePodcastWithNotificationJournal)
+                                Unit
+                            }
+                    }
+                BottomSheetDialogMenuItem(
+                    startIcon = icon,
+                    text = stringResource(id = action.labelRes),
+                    onClick = {
+                        onToggleMenu()
+                        onAction()
+                    },
+                )
             }
         }
     }
