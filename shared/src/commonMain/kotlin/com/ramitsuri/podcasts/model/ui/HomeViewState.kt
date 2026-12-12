@@ -9,8 +9,14 @@ data class HomeViewState(
     val episodes: List<Episode> = listOf(),
     val currentlyPlayingEpisodeId: String? = null,
     val currentlyPlayingEpisodeState: PlayingState = PlayingState.NOT_PLAYING,
-    val currentlyPlayingEpisodeArtworkUrl: String? = null,
     val yearEndReviewYear: Int? = null,
     val isRefreshing: Boolean = false,
     val showSettingsBadge: Boolean = false,
-)
+) {
+    fun playingStateFor(episodeId: String): PlayingState =
+        if (currentlyPlayingEpisodeId == episodeId) {
+            currentlyPlayingEpisodeState
+        } else {
+            PlayingState.NOT_PLAYING
+        }
+}

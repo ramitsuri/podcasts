@@ -68,7 +68,6 @@ class HomeViewModel internal constructor(
                                 episodes = subscribedEpisodes,
                                 currentlyPlayingEpisodeId = currentlyPlaying?.id,
                                 currentlyPlayingEpisodeState = playbackState.playingState,
-                                currentlyPlayingEpisodeArtworkUrl = currentlyPlaying?.podcastImageUrl,
                                 yearEndReviewYear = reviewYear?.takeIf { hasSessions },
                                 isRefreshing = isRefreshing,
                                 showSettingsBadge = !hasSeenWidgetItem,

@@ -36,7 +36,9 @@ import org.koin.test.get
 import org.koin.test.mock.declare
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,14 +81,12 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
 
             withTimeout(WAIT_TIMEOUT_MS) { initialLoaded.await() }
             assertNull(viewModel.state.value.currentlyPlayingEpisodeId)
-            assertNull(viewModel.state.value.currentlyPlayingEpisodeArtworkUrl)
+            assertEquals(PlayingState.NOT_PLAYING, viewModel.state.value.currentlyPlayingEpisodeState)
 
             holder.updatePlayingState(PlayingState.PLAYING)
             withTimeout(WAIT_TIMEOUT_MS) { playingReceived.await() }
-            assertEquals(
-                "https://example.com/home-art.png",
-                viewModel.state.value.currentlyPlayingEpisodeArtworkUrl,
-            )
+            assertEquals("e1", viewModel.state.value.currentlyPlayingEpisodeId)
+            assertEquals(PlayingState.PLAYING, viewModel.state.value.currentlyPlayingEpisodeState)
             delay(SETTLE_DELAY_MS)
 
             val emissionsBeforeTicks = emissions.size
@@ -98,7 +98,32 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
             holder.updatePlayingState(PlayingState.NOT_PLAYING)
             withTimeout(WAIT_TIMEOUT_MS) { pausedReceived.await() }
             assertNull(viewModel.state.value.currentlyPlayingEpisodeId)
-            assertNull(viewModel.state.value.currentlyPlayingEpisodeArtworkUrl)
+            assertEquals(PlayingState.NOT_PLAYING, viewModel.state.value.currentlyPlayingEpisodeState)
+
+            collectorJob.cancel()
+        }
+
+    @Test
+    fun `markPodcastHasNewSeen clears hasNewEpisodes and returns prior status`() =
+        runTest {
+            val testDispatcher = UnconfinedTestDispatcher(testScheduler)
+            Dispatchers.setMain(testDispatcher)
+            get<PodcastsDao>().insert(
+                listOf(
+                    podcast(id = 1L, subscribed = true).copy(hasNewEpisodes = true),
+                    podcast(id = 2L, subscribed = true).copy(hasNewEpisodes = false),
+                ),
+            )
+            val viewModel = createViewModel()
+            val collectorJob = launch { viewModel.state.collect() }
+
+            awaitCondition { viewModel.state.value.subscribedPodcasts.size == 2 }
+
+            assertTrue(viewModel.markPodcastHasNewSeen(1L))
+            assertFalse(viewModel.markPodcastHasNewSeen(2L))
+            awaitCondition {
+                viewModel.state.value.subscribedPodcasts.firstOrNull { it.id == 1L }?.hasNewEpisodes == false
+            }
 
             collectorJob.cancel()
         }
