@@ -18,22 +18,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,8 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -51,14 +49,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
-import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
-import com.ramitsuri.podcasts.android.ui.components.TopAppBar
+import com.ramitsuri.podcasts.android.ui.components.ScreenHeader
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.isVisible
 import com.ramitsuri.podcasts.android.utils.friendlyFetchDateTime
@@ -67,11 +63,23 @@ import com.ramitsuri.podcasts.model.ui.SettingsViewState
 import com.ramitsuri.podcasts.utils.Constants
 import kotlinx.coroutines.delay
 import kotlin.time.Clock
-import kotlinx.datetime.Instant
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import com.ramitsuri.podcasts.android.utils.Constants as AppConstants
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val WIDGET_ITEM_SEEN_DELAY_MS = 2_000L
+
+internal fun removeDownloadsAfterLabelRes(option: RemoveDownloadsAfter): Int =
+    when (option) {
+        RemoveDownloadsAfter.TWENTY_FOUR_HOURS -> R.string.settings_remove_after_24_hours
+        RemoveDownloadsAfter.SEVEN_DAYS -> R.string.settings_remove_after_7_days
+        RemoveDownloadsAfter.THIRTY_DAYS -> R.string.settings_remove_after_30_days
+        RemoveDownloadsAfter.NINETY_DAYS -> R.string.settings_remove_after_90_days
+    }
+
+internal fun hasFetchedBefore(lastFetchTime: Instant): Boolean =
+    lastFetchTime != Constants.NEVER_FETCHED_TIME
+
 @Composable
 fun SettingsScreen(
     state: SettingsViewState,
@@ -92,7 +100,7 @@ fun SettingsScreen(
     val clipboardManager: Clipboard = LocalClipboard.current
     LaunchedEffect(markWidgetItemSeen) {
         if (markWidgetItemSeen) {
-            delay(2000)
+            delay(WIDGET_ITEM_SEEN_DELAY_MS)
             onWidgetItemSeen()
         }
     }
@@ -104,52 +112,59 @@ fun SettingsScreen(
         }
     }
     Column(
-        modifier =
-            modifier
-                .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
     ) {
-        val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
-        TopAppBar(onBack = onBack, label = stringResource(id = R.string.settings), scrollBehavior = scrollBehavior)
+        ScreenHeader(
+            title = stringResource(id = R.string.settings),
+            onBack = onBack,
+        )
         Column(
             modifier =
                 Modifier
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .weight(1f)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
         ) {
-            PlaybackSettings(
-                autoPlayNextInQueue = state.autoPlayNextInQueue,
-                toggleAutoPlayNextInQueue = toggleAutoPlayNextInQueue,
-            )
-            ColoredHorizontalDivider()
-            FetchSettings(
-                fetching = state.fetching,
-                shouldDownloadOnWifiOnly = state.shouldDownloadOnWifiOnly,
-                lastFetchTime = state.lastFetchTime,
-                removeCompletedAfter = state.removeCompletedAfter,
-                removeUnfinishedAfter = state.removeUnfinishedAfter,
-                removeFavoritesWhenAutoRemoving = state.removeFavoritesWhenAutoRemoving,
-                onFetchRequested = onFetchRequested,
-                toggleShouldDownloadOnWifiOnly = toggleShouldDownloadOnWifiOnly,
-                toggleRemoveFavoritesWhenAutoRemoving = toggleRemoveFavoritesWhenAutoRemoving,
-                onRemoveCompletedAfterSelected = onRemoveCompletedAfterSelected,
-                onRemoveUnfinishedAfterSelected = onRemoveUnfinishedAfterSelected,
-            )
-            ColoredHorizontalDivider()
-            General(
-                showWidgetNewBadge = state.showWidgetNewBadge,
-                onBackupRestoreClicked = onBackupRestoreClicked,
-                onVersionClicked = onVersionClicked,
-                onAddWidgetClicked = onAddWidgetClicked,
-            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                PlaybackSettings(
+                    autoPlayNextInQueue = state.autoPlayNextInQueue,
+                    toggleAutoPlayNextInQueue = toggleAutoPlayNextInQueue,
+                )
+                FetchSettings(
+                    fetching = state.fetching,
+                    shouldDownloadOnWifiOnly = state.shouldDownloadOnWifiOnly,
+                    lastFetchTime = state.lastFetchTime,
+                    removeCompletedAfter = state.removeCompletedAfter,
+                    removeUnfinishedAfter = state.removeUnfinishedAfter,
+                    removeFavoritesWhenAutoRemoving = state.removeFavoritesWhenAutoRemoving,
+                    onFetchRequested = onFetchRequested,
+                    toggleShouldDownloadOnWifiOnly = toggleShouldDownloadOnWifiOnly,
+                    toggleRemoveFavoritesWhenAutoRemoving = toggleRemoveFavoritesWhenAutoRemoving,
+                    onRemoveCompletedAfterSelected = onRemoveCompletedAfterSelected,
+                    onRemoveUnfinishedAfterSelected = onRemoveUnfinishedAfterSelected,
+                )
+                General(
+                    showWidgetNewBadge = state.showWidgetNewBadge,
+                    onBackupRestoreClicked = onBackupRestoreClicked,
+                    onVersionClicked = onVersionClicked,
+                    onAddWidgetClicked = onAddWidgetClicked,
+                )
+            }
             Spacer(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(LocalBottomDockPadding.current.coerceAtLeast(1.dp))
+                        .height((LocalBottomDockPadding.current + 16.dp).coerceAtLeast(1.dp))
                         .isVisible {
                             // Marking it seen here because even items behind player and bottom nav bar are considered
-                            // visible. So if spacer (which is at the bottom of screen) is seen, widget item definitely was
-                            // seen.
+                            // visible. So if spacer (which is at the bottom of screen) is seen, widget item definitely
+                            // was seen.
                             markWidgetItemSeen = it
                         },
             )
@@ -189,47 +204,40 @@ private fun FetchSettings(
     var showRemoveUnfinishedDialog by remember { mutableStateOf(false) }
 
     Section(title = stringResource(id = R.string.settings_fetch)) {
-        // Download now
-        val text =
-            if (lastFetchTime == Constants.NEVER_FETCHED_TIME) {
+        val lastFetchText =
+            if (!hasFetchedBefore(lastFetchTime)) {
                 stringResource(id = R.string.settings_last_fetched_never)
             } else {
                 stringResource(
                     id = R.string.settings_last_fetched_at_time_format,
-                    friendlyFetchDateTime(
-                        fetchDateTime = lastFetchTime,
-                    ),
+                    friendlyFetchDateTime(fetchDateTime = lastFetchTime),
                 )
             }
         TitleProgressBarRow(
             title = stringResource(id = R.string.settings_fetch_now),
             showProgress = fetching,
-            subtitle = text,
+            subtitle = lastFetchText,
             onClick = onFetchRequested,
         )
 
-        // Remove completed episodes
         TitleSubtitleRow(
             title = stringResource(id = R.string.settings_remove_completed),
-            subtitle = removeCompletedAfter.text(),
+            subtitle = stringResource(id = removeDownloadsAfterLabelRes(removeCompletedAfter)),
             onClick = { showRemoveCompletedDialog = true },
         )
 
-        // Remove unfinished episodes
         TitleSubtitleRow(
             title = stringResource(id = R.string.settings_remove_unfinished),
-            subtitle = removeUnfinishedAfter.text(),
+            subtitle = stringResource(id = removeDownloadsAfterLabelRes(removeUnfinishedAfter)),
             onClick = { showRemoveUnfinishedDialog = true },
         )
 
-        // Remove favorites when auto removing
         TitleSwitchRow(
             title = stringResource(id = R.string.settings_remove_favorites_when_auto_removing),
             switchChecked = removeFavoritesWhenAutoRemoving,
             onClick = toggleRemoveFavoritesWhenAutoRemoving,
         )
 
-        // Download on Wifi only
         TitleSwitchRow(
             title = stringResource(id = R.string.settings_should_download_on_wifi_only),
             switchChecked = shouldDownloadOnWifiOnly,
@@ -269,36 +277,6 @@ private fun FetchSettings(
 }
 
 @Composable
-private fun CategoryTitle(text: String) {
-    Text(
-        text = text,
-        fontWeight = FontWeight.Bold,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(16.dp),
-    )
-}
-
-@Composable
-private fun Title(text: String) {
-    Text(
-        text = text,
-        fontWeight = FontWeight.Medium,
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(vertical = 4.dp),
-    )
-}
-
-@Composable
-private fun Subtitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(vertical = 4.dp),
-    )
-}
-
-@Composable
 private fun General(
     showWidgetNewBadge: Boolean,
     onBackupRestoreClicked: () -> Unit,
@@ -309,26 +287,21 @@ private fun General(
     val context = LocalContext.current
     val appVersion = context.packageManager.getPackageInfo(context.packageName, 0)?.versionName ?: ""
     Section(title = stringResource(id = R.string.settings_general)) {
-        // Widget
         TitleSubtitleRow(
             title = stringResource(id = R.string.settings_widget_title),
             subtitle = stringResource(id = R.string.settings_widget_subtitle),
             hasNewBadge = showWidgetNewBadge,
             onClick = onAddWidgetClicked,
         )
-        // Backup and restore
         TitleSubtitleRow(
             title = stringResource(id = R.string.settings_backup_and_restore),
             onClick = onBackupRestoreClicked,
         )
-        // Version
         TitleSubtitleRow(
             title = stringResource(id = R.string.settings_version),
             subtitle = appVersion,
             onClick = onVersionClicked,
         )
-
-        // Report bug
         TitleIconRow(
             title = stringResource(id = R.string.settings_report_bug),
             icon = Icons.AutoMirrored.Filled.OpenInNew,
@@ -343,12 +316,34 @@ private fun Section(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(enabled = enabled, onClick = onClick),
     ) {
-        CategoryTitle(text = title)
         content()
     }
 }
@@ -360,21 +355,31 @@ private fun TitleSubtitleRow(
     hasNewBadge: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Title(text = title)
-            AnimatedVisibility(hasNewBadge) {
-                NewBadge()
+    SettingsCard(onClick = onClick) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                AnimatedVisibility(hasNewBadge) {
+                    NewBadge()
+                }
             }
-        }
-        if (subtitle.isNotEmpty()) {
-            Subtitle(text = subtitle)
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -385,20 +390,27 @@ private fun TitleIconRow(
     icon: ImageVector,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Title(text = title)
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-        )
+    SettingsCard(onClick = onClick) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -408,32 +420,42 @@ private fun TitleSwitchRow(
     switchChecked: Boolean,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Title(text = title)
-        Spacer(modifier = Modifier.weight(1f))
-        Switch(
-            checked = switchChecked,
-            onCheckedChange = null,
-            thumbContent =
-                if (switchChecked) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
+    SettingsCard(onClick = onClick) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Switch(
+                checked = switchChecked,
+                onCheckedChange = null,
+                colors =
+                    SwitchDefaults.colors(
+                        checkedIconColor = MaterialTheme.colorScheme.primary,
+                    ),
+                thumbContent =
+                    if (switchChecked) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
     }
 }
 
@@ -444,22 +466,36 @@ private fun TitleProgressBarRow(
     subtitle: String,
     onClick: () -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(
-                    enabled = !showProgress,
-                    onClick = onClick,
-                )
-                .padding(16.dp),
+    SettingsCard(
+        enabled = !showProgress,
+        onClick = onClick,
     ) {
-        Title(text = title)
-        if (showProgress) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        } else {
-            Subtitle(text = subtitle)
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (showProgress) {
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            } else {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -474,46 +510,56 @@ private fun RemoveDownloadsAfterDialog(
 ) {
     var selection by remember(selectedOption) { mutableStateOf(selectedOption) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-    ) {
-        Card {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
             Column(
-                modifier =
-                    Modifier
-                        .padding(16.dp),
+                modifier = Modifier.padding(24.dp),
             ) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Spacer(modifier = Modifier.height(16.dp))
                 Column(modifier = Modifier.selectableGroup()) {
-                    selectableOptions.forEach {
+                    selectableOptions.forEach { option ->
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .selectable(
-                                    selected = (selection == it),
-                                    onClick = { selection = it },
-                                    role = Role.RadioButton,
-                                )
-                                .padding(horizontal = 16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .selectable(
+                                        selected = selection == option,
+                                        onClick = { selection = option },
+                                        role = Role.RadioButton,
+                                    )
+                                    .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
-                                selected = (selection == it),
+                                selected = selection == option,
                                 onClick = null,
                             )
-                            Spacer(modifier = Modifier.width(16.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = it.text(),
+                                text = stringResource(id = removeDownloadsAfterLabelRes(option)),
                                 style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    FilledTonalButton(
                         onClick = {
                             onOptionSelected(selection)
                             onDismiss()
@@ -538,8 +584,8 @@ private fun NewBadge() {
             modifier =
                 Modifier
                     .background(
-                        MaterialTheme.colorScheme.primary,
-                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = CircleShape,
                     )
                     .padding(vertical = 2.dp, horizontal = 8.dp),
         )
@@ -547,32 +593,29 @@ private fun NewBadge() {
 }
 
 @Composable
-private fun RemoveDownloadsAfter.text(): String {
-    return when (this) {
-        RemoveDownloadsAfter.TWENTY_FOUR_HOURS -> stringResource(id = R.string.settings_remove_after_24_hours)
-        RemoveDownloadsAfter.SEVEN_DAYS -> stringResource(id = R.string.settings_remove_after_7_days)
-        RemoveDownloadsAfter.THIRTY_DAYS -> stringResource(id = R.string.settings_remove_after_30_days)
-        RemoveDownloadsAfter.NINETY_DAYS -> stringResource(id = R.string.settings_remove_after_90_days)
-    }
+private fun SettingsPreviewContent(state: SettingsViewState) {
+    SettingsScreen(
+        state = state,
+        onBack = { },
+        toggleAutoPlayNextInQueue = { },
+        onFetchRequested = { },
+        onRemoveCompletedAfterSelected = { },
+        onRemoveUnfinishedAfterSelected = { },
+        onVersionClicked = { },
+        onBackupRestoreClicked = { },
+        toggleShouldDownloadOnWifiOnly = { },
+        toggleRemoveFavoritesWhenAutoRemoving = { },
+        onAddWidgetClicked = { },
+        onWidgetItemSeen = { },
+    )
 }
 
 @ThemePreview
 @Composable
 private fun SettingsPreview_LastFetchTimeNever() {
     PreviewTheme {
-        SettingsScreen(
-            state = SettingsViewState(autoPlayNextInQueue = true),
-            onBack = { },
-            toggleAutoPlayNextInQueue = { },
-            onFetchRequested = { },
-            onRemoveCompletedAfterSelected = { },
-            onRemoveUnfinishedAfterSelected = { },
-            onVersionClicked = { },
-            onBackupRestoreClicked = { },
-            toggleShouldDownloadOnWifiOnly = { },
-            toggleRemoveFavoritesWhenAutoRemoving = { },
-            onAddWidgetClicked = { },
-            onWidgetItemSeen = { },
+        SettingsPreviewContent(
+            state = SettingsViewState(autoPlayNextInQueue = true, showWidgetNewBadge = true),
         )
     }
 }
@@ -581,19 +624,12 @@ private fun SettingsPreview_LastFetchTimeNever() {
 @Composable
 private fun SettingsPreview_LastFetchTimeMinutesAgo() {
     PreviewTheme {
-        SettingsScreen(
-            state = SettingsViewState(autoPlayNextInQueue = true, lastFetchTime = Clock.System.now().minus(1.minutes)),
-            onBack = { },
-            toggleAutoPlayNextInQueue = { },
-            onFetchRequested = { },
-            onRemoveCompletedAfterSelected = { },
-            onRemoveUnfinishedAfterSelected = { },
-            onVersionClicked = { },
-            onBackupRestoreClicked = { },
-            toggleShouldDownloadOnWifiOnly = { },
-            toggleRemoveFavoritesWhenAutoRemoving = { },
-            onAddWidgetClicked = { },
-            onWidgetItemSeen = { },
+        SettingsPreviewContent(
+            state =
+                SettingsViewState(
+                    autoPlayNextInQueue = false,
+                    lastFetchTime = Clock.System.now().minus(1.minutes),
+                ),
         )
     }
 }
@@ -602,19 +638,8 @@ private fun SettingsPreview_LastFetchTimeMinutesAgo() {
 @Composable
 private fun SettingsPreview_Fetching() {
     PreviewTheme {
-        SettingsScreen(
+        SettingsPreviewContent(
             state = SettingsViewState(autoPlayNextInQueue = true, fetching = true),
-            onBack = { },
-            toggleAutoPlayNextInQueue = { },
-            onFetchRequested = { },
-            onRemoveCompletedAfterSelected = { },
-            onRemoveUnfinishedAfterSelected = { },
-            onVersionClicked = { },
-            onBackupRestoreClicked = { },
-            toggleShouldDownloadOnWifiOnly = { },
-            toggleRemoveFavoritesWhenAutoRemoving = { },
-            onAddWidgetClicked = { },
-            onWidgetItemSeen = { },
         )
     }
 }
