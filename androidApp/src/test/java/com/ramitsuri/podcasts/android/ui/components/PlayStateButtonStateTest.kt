@@ -38,11 +38,12 @@ class PlayStateButtonStateTest {
             )
         assertEquals(
             PlayPillState.Loading(
+                labelRes = R.string.play_state_button_loading,
                 contentDescriptionRes = R.string.play_state_button_loading,
             ),
             loading,
         )
-        assertFalse(loading.hasLabel)
+        assertTrue(loading.hasLabel)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.ramitsuri.podcasts.android.ui.components
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -89,9 +90,10 @@ internal sealed interface PlayPillState {
     }
 
     data class Loading(
+        @StringRes val labelRes: Int,
         @StringRes override val contentDescriptionRes: Int,
     ) : PlayPillState {
-        override val hasLabel: Boolean = false
+        override val hasLabel: Boolean = true
     }
 
     data class Completed(
@@ -133,6 +135,7 @@ internal fun resolvePlayPillState(
 
         PlayingState.LOADING ->
             PlayPillState.Loading(
+                labelRes = R.string.play_state_button_loading,
                 contentDescriptionRes = R.string.play_state_button_loading,
             )
 
@@ -223,6 +226,7 @@ fun PlayStateButton(
         Row(
             modifier =
                 Modifier
+                    .animateContentSize()
                     .drawBehind {
                         if (inProgressFraction > 0f) {
                             drawRect(
@@ -247,6 +251,7 @@ fun PlayStateButton(
 
                 is PlayPillState.Loading -> {
                     LoadingContent(
+                        labelRes = pillState.labelRes,
                         contentDescriptionRes = pillState.contentDescriptionRes,
                         contentColor = contentColor,
                     )
@@ -397,6 +402,7 @@ private fun DurationPlayContent(
 
 @Composable
 private fun LoadingContent(
+    @StringRes labelRes: Int,
     @StringRes contentDescriptionRes: Int,
     contentColor: Color,
 ) {
@@ -409,6 +415,12 @@ private fun LoadingContent(
         strokeWidth = 2.dp,
         color = contentColor,
         trackColor = contentColor.copy(alpha = TRACK_ALPHA),
+    )
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(
+        text = stringResource(id = labelRes),
+        style = MaterialTheme.typography.labelLarge,
+        color = contentColor,
     )
 }
 
