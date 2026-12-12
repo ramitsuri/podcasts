@@ -17,6 +17,13 @@ data class PodcastDetailsViewState(
 ) {
     val episodeSortOrder: EpisodeSortOrder
         get() = podcastWithEpisodes?.podcast?.episodeSortOrder ?: EpisodeSortOrder.default
+
+    fun playingStateFor(episodeId: String): PlayingState =
+        if (currentlyPlayingEpisodeId == episodeId) {
+            playingState
+        } else {
+            PlayingState.NOT_PLAYING
+        }
 }
 
 data class PodcastWithSelectableEpisodes(
