@@ -48,9 +48,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -183,7 +181,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (state.subscribedPodcasts.isNotEmpty()) {
-                    item(key = "subscriptions") {
+                    item(key = "subscriptions", contentType = "subscriptions") {
                         Subscriptions(
                             podcasts = state.subscribedPodcasts,
                             yearEndReviewYear = state.yearEndReviewYear,
@@ -200,7 +198,7 @@ fun HomeScreen(
                     }
                 }
                 if (state.episodes.isEmpty()) {
-                    item(key = "empty_state") {
+                    item(key = "empty_state", contentType = "empty_state") {
                         HomeEmptyState(
                             onImportSubscriptionsClicked = onImportSubscriptionsClicked,
                             modifier =
@@ -214,7 +212,7 @@ fun HomeScreen(
                         )
                     }
                 } else {
-                    items(key = { it.id }, items = state.episodes) { episode ->
+                    items(key = { it.id }, contentType = { "episode" }, items = state.episodes) { episode ->
                         HomeEpisodeCard(
                             episode = episode,
                             playingState = state.playingStateFor(episode.id),
@@ -333,14 +331,14 @@ private fun Subscriptions(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (yearEndReviewYear != null) {
-                item(key = "year_end_review") {
+                item(key = "year_end_review", contentType = "year_end_review") {
                     YearEndReviewItem(
                         year = yearEndReviewYear,
                         onClicked = { onReviewItemClicked(yearEndReviewYear) },
                     )
                 }
             }
-            items(items = podcasts, key = { it.id }) { podcast ->
+            items(items = podcasts, key = { it.id }, contentType = { "podcast" }) { podcast ->
                 SubscribedPodcastItem(
                     title = podcast.title,
                     artwork = podcast.artwork,
@@ -415,37 +413,38 @@ private fun YearEndReviewItem(
     onClicked: () -> Unit,
 ) {
     val brush =
-        Brush.sweepGradient(
-            listOf(
-                Color(0xFF0000FF),
-                Color(0xFFCC0000),
-                Color(0xFF00AA00),
-            ),
-        )
+        remember {
+            Brush.sweepGradient(
+                listOf(
+                    Color(0xFF0000FF),
+                    Color(0xFFCC0000),
+                    Color(0xFF00AA00),
+                ),
+            )
+        }
     val infiniteTransition = rememberInfiniteTransition(label = "yearEndReviewBorder")
-    val angle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = FULL_ROTATION_DEGREES,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(REVIEW_ROTATION_DURATION_MS, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-        label = "yearEndReviewBorderAngle",
-    )
+    val angleState =
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = FULL_ROTATION_DEGREES,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween(REVIEW_ROTATION_DURATION_MS, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+            label = "yearEndReviewBorderAngle",
+        )
 
     Box(
         modifier =
             Modifier
                 .clip(MaterialTheme.shapes.small)
-                .clipToBounds()
                 .size(SubscriptionTileSize)
                 .drawWithContent {
-                    rotate(angle) {
+                    rotate(angleState.value) {
                         drawCircle(
                             brush = brush,
                             radius = size.width,
-                            blendMode = BlendMode.SrcIn,
                         )
                     }
                     drawContent()
