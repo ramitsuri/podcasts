@@ -14,18 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -48,10 +43,11 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
+import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
+import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.ScreenHeader
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.isVisible
@@ -226,35 +222,29 @@ private fun FetchSettings(
         )
     }
 
-    if (showRemoveCompletedDialog) {
-        RemoveDownloadsAfterDialog(
-            title = stringResource(id = R.string.settings_remove_completed),
-            selectedOption = removeCompletedAfter,
-            selectableOptions =
-                listOf(
-                    RemoveDownloadsAfter.TWENTY_FOUR_HOURS,
-                    RemoveDownloadsAfter.SEVEN_DAYS,
-                    RemoveDownloadsAfter.THIRTY_DAYS,
-                    RemoveDownloadsAfter.NINETY_DAYS,
-                ),
-            onOptionSelected = onRemoveCompletedAfterSelected,
-            onDismiss = { showRemoveCompletedDialog = false },
-        )
-    }
+    RemoveDownloadsAfterMenu(
+        show = showRemoveCompletedDialog,
+        selectableOptions =
+            listOf(
+                RemoveDownloadsAfter.TWENTY_FOUR_HOURS,
+                RemoveDownloadsAfter.SEVEN_DAYS,
+                RemoveDownloadsAfter.THIRTY_DAYS,
+                RemoveDownloadsAfter.NINETY_DAYS,
+            ),
+        onOptionSelected = onRemoveCompletedAfterSelected,
+        onDismiss = { showRemoveCompletedDialog = false },
+    )
 
-    if (showRemoveUnfinishedDialog) {
-        RemoveDownloadsAfterDialog(
-            title = stringResource(id = R.string.settings_remove_unfinished),
-            selectedOption = removeUnfinishedAfter,
-            selectableOptions =
-                listOf(
-                    RemoveDownloadsAfter.THIRTY_DAYS,
-                    RemoveDownloadsAfter.NINETY_DAYS,
-                ),
-            onOptionSelected = onRemoveUnfinishedAfterSelected,
-            onDismiss = { showRemoveUnfinishedDialog = false },
-        )
-    }
+    RemoveDownloadsAfterMenu(
+        show = showRemoveUnfinishedDialog,
+        selectableOptions =
+            listOf(
+                RemoveDownloadsAfter.THIRTY_DAYS,
+                RemoveDownloadsAfter.NINETY_DAYS,
+            ),
+        onOptionSelected = onRemoveUnfinishedAfterSelected,
+        onDismiss = { showRemoveUnfinishedDialog = false },
+    )
 }
 
 @Composable
@@ -474,74 +464,24 @@ private fun TitleProgressBarRow(
 }
 
 @Composable
-private fun RemoveDownloadsAfterDialog(
-    title: String,
-    selectedOption: RemoveDownloadsAfter,
+private fun RemoveDownloadsAfterMenu(
+    show: Boolean,
     selectableOptions: List<RemoveDownloadsAfter>,
     onOptionSelected: (RemoveDownloadsAfter) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selection by remember(selectedOption) { mutableStateOf(selectedOption) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Column(modifier = Modifier.selectableGroup()) {
-                    selectableOptions.forEach { option ->
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp)
-                                    .clip(MaterialTheme.shapes.small)
-                                    .selectable(
-                                        selected = selection == option,
-                                        onClick = { selection = option },
-                                        role = Role.RadioButton,
-                                    )
-                                    .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = selection == option,
-                                onClick = null,
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(id = removeDownloadsAfterLabelRes(option)),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            onOptionSelected(selection)
-                            onDismiss()
-                        },
-                    ) {
-                        Text(text = stringResource(id = R.string.ok))
-                    }
-                }
-            }
+    BottomSheetMenu(
+        show = show,
+        onDismissRequest = onDismiss,
+    ) {
+        selectableOptions.forEach { option ->
+            BottomSheetDialogMenuItem(
+                text = stringResource(id = removeDownloadsAfterLabelRes(option)),
+                onClick = {
+                    onOptionSelected(option)
+                    onDismiss()
+                },
+            )
         }
     }
 }
@@ -599,11 +539,10 @@ private fun SettingsPreview_Fetching() {
 
 @ThemePreview
 @Composable
-private fun RemoveCompletedAfterDialogPreview() {
+private fun RemoveCompletedAfterMenuPreview() {
     PreviewTheme {
-        RemoveDownloadsAfterDialog(
-            title = "Remove completed episodes",
-            selectedOption = RemoveDownloadsAfter.THIRTY_DAYS,
+        RemoveDownloadsAfterMenu(
+            show = true,
             selectableOptions =
                 listOf(
                     RemoveDownloadsAfter.TWENTY_FOUR_HOURS,
