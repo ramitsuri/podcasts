@@ -2,9 +2,17 @@ package com.ramitsuri.podcasts.android.ui.library
 
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -140,99 +149,136 @@ fun LibraryScreen(
                     .fillMaxWidth()
                     .weight(1f),
         ) {
-            when (val tabState = state.tabState) {
-                is LibraryTabState.Subscriptions -> {
-                    SubscriptionsTabContent(
-                        state = tabState,
-                        onPodcastClicked = onPodcastClicked,
-                    )
-                }
+            AnimatedContent(
+                targetState = state.tabState,
+                transitionSpec = {
+                    val initialTab = initialState.toLibraryTab()
+                    val targetTab = targetState.toLibraryTab()
+                    if (targetTab == initialTab) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else if (targetTab.ordinal > initialTab.ordinal) {
+                        (
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 200, easing = TabStateEasing),
+                                initialOffsetX = { fullWidth -> fullWidth },
+                            ) + fadeIn(animationSpec = tween(durationMillis = 200, easing = TabStateEasing))
+                        ) togetherWith (
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 200, easing = TabStateEasing),
+                                targetOffsetX = { fullWidth -> -fullWidth },
+                            ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = TabStateEasing))
+                        )
+                    } else {
+                        (
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 200, easing = TabStateEasing),
+                                initialOffsetX = { fullWidth -> -fullWidth },
+                            ) + fadeIn(animationSpec = tween(durationMillis = 200, easing = TabStateEasing))
+                        ) togetherWith (
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 200, easing = TabStateEasing),
+                                targetOffsetX = { fullWidth -> fullWidth },
+                            ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = TabStateEasing))
+                        )
+                    }
+                },
+                label = "LibraryTabContentAnimation",
+                modifier = Modifier.clipToBounds(),
+            ) { tabState ->
+                when (tabState) {
+                    is LibraryTabState.Subscriptions -> {
+                        SubscriptionsTabContent(
+                            state = tabState,
+                            onPodcastClicked = onPodcastClicked,
+                        )
+                    }
 
-                is LibraryTabState.Queue -> {
-                    QueueTabContent(
-                        state = tabState,
-                        onEpisodeClicked = onEpisodeClicked,
-                        onEpisodePlayClicked = onEpisodePlayClicked,
-                        onEpisodePauseClicked = onEpisodePauseClicked,
-                        onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
-                        onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
-                        onEpisodesRearranged = onEpisodesRearranged,
-                        onEpisodesSortRequested = onEpisodesSortRequested,
-                    )
-                }
+                    is LibraryTabState.Queue -> {
+                        QueueTabContent(
+                            state = tabState,
+                            onEpisodeClicked = onEpisodeClicked,
+                            onEpisodePlayClicked = onEpisodePlayClicked,
+                            onEpisodePauseClicked = onEpisodePauseClicked,
+                            onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
+                            onEpisodeDownloadClicked = onEpisodeDownloadClicked,
+                            onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
+                            onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
+                            onEpisodePlayedClicked = onEpisodePlayedClicked,
+                            onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
+                            onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
+                            onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
+                            onEpisodesRearranged = onEpisodesRearranged,
+                            onEpisodesSortRequested = onEpisodesSortRequested,
+                        )
+                    }
 
-                is LibraryTabState.Downloads -> {
-                    EpisodeListTabContent(
-                        isLoading = tabState.isLoading,
-                        episodes = tabState.episodes,
-                        currentlyPlayingEpisodeId = tabState.currentlyPlayingEpisodeId,
-                        currentlyPlayingEpisodeState = tabState.currentlyPlayingEpisodeState,
-                        emptyIcon = Icons.Outlined.ArrowCircleDown,
-                        emptyIconContentDescription = stringResource(id = R.string.library_downloads),
-                        emptyTitle = stringResource(id = R.string.downloads_empty_title),
-                        emptyInfo = stringResource(id = R.string.downloads_empty_info),
-                        onEpisodeClicked = onEpisodeClicked,
-                        onEpisodePlayClicked = onEpisodePlayClicked,
-                        onEpisodePauseClicked = onEpisodePauseClicked,
-                        onEpisodeAddToQueueClicked = onEpisodeAddToQueueClicked,
-                        onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
-                        onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
-                    )
-                }
+                    is LibraryTabState.Downloads -> {
+                        EpisodeListTabContent(
+                            isLoading = tabState.isLoading,
+                            episodes = tabState.episodes,
+                            currentlyPlayingEpisodeId = tabState.currentlyPlayingEpisodeId,
+                            currentlyPlayingEpisodeState = tabState.currentlyPlayingEpisodeState,
+                            emptyIcon = Icons.Outlined.ArrowCircleDown,
+                            emptyIconContentDescription = stringResource(id = R.string.library_downloads),
+                            emptyTitle = stringResource(id = R.string.downloads_empty_title),
+                            emptyInfo = stringResource(id = R.string.downloads_empty_info),
+                            onEpisodeClicked = onEpisodeClicked,
+                            onEpisodePlayClicked = onEpisodePlayClicked,
+                            onEpisodePauseClicked = onEpisodePauseClicked,
+                            onEpisodeAddToQueueClicked = onEpisodeAddToQueueClicked,
+                            onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
+                            onEpisodeDownloadClicked = onEpisodeDownloadClicked,
+                            onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
+                            onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
+                            onEpisodePlayedClicked = onEpisodePlayedClicked,
+                            onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
+                            onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
+                            onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
+                        )
+                    }
 
-                is LibraryTabState.Favorites -> {
-                    EpisodeListTabContent(
-                        isLoading = tabState.isLoading,
-                        episodes = tabState.episodes,
-                        currentlyPlayingEpisodeId = tabState.currentlyPlayingEpisodeId,
-                        currentlyPlayingEpisodeState = tabState.currentlyPlayingEpisodeState,
-                        emptyIcon = Icons.Filled.FavoriteBorder,
-                        emptyIconContentDescription = stringResource(id = R.string.library_favorites),
-                        emptyTitle = stringResource(id = R.string.favorites_empty_title),
-                        emptyInfo = stringResource(id = R.string.favorites_empty_info),
-                        onEpisodeClicked = onEpisodeClicked,
-                        onEpisodePlayClicked = onEpisodePlayClicked,
-                        onEpisodePauseClicked = onEpisodePauseClicked,
-                        onEpisodeAddToQueueClicked = onEpisodeAddToQueueClicked,
-                        onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
-                        onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
-                    )
-                }
+                    is LibraryTabState.Favorites -> {
+                        EpisodeListTabContent(
+                            isLoading = tabState.isLoading,
+                            episodes = tabState.episodes,
+                            currentlyPlayingEpisodeId = tabState.currentlyPlayingEpisodeId,
+                            currentlyPlayingEpisodeState = tabState.currentlyPlayingEpisodeState,
+                            emptyIcon = Icons.Filled.FavoriteBorder,
+                            emptyIconContentDescription = stringResource(id = R.string.library_favorites),
+                            emptyTitle = stringResource(id = R.string.favorites_empty_title),
+                            emptyInfo = stringResource(id = R.string.favorites_empty_info),
+                            onEpisodeClicked = onEpisodeClicked,
+                            onEpisodePlayClicked = onEpisodePlayClicked,
+                            onEpisodePauseClicked = onEpisodePauseClicked,
+                            onEpisodeAddToQueueClicked = onEpisodeAddToQueueClicked,
+                            onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
+                            onEpisodeDownloadClicked = onEpisodeDownloadClicked,
+                            onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
+                            onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
+                            onEpisodePlayedClicked = onEpisodePlayedClicked,
+                            onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
+                            onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
+                            onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
+                        )
+                    }
 
-                is LibraryTabState.History -> {
-                    HistoryTabContent(
-                        state = tabState,
-                        onEpisodeClicked = onEpisodeClicked,
-                        onEpisodePlayClicked = onEpisodePlayClicked,
-                        onEpisodePauseClicked = onEpisodePauseClicked,
-                        onEpisodeAddToQueueClicked = onEpisodeAddToQueueClicked,
-                        onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
-                        onEpisodeDownloadClicked = onEpisodeDownloadClicked,
-                        onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
-                        onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
-                        onEpisodePlayedClicked = onEpisodePlayedClicked,
-                        onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
-                        onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
-                        onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
-                    )
+                    is LibraryTabState.History -> {
+                        HistoryTabContent(
+                            state = tabState,
+                            onEpisodeClicked = onEpisodeClicked,
+                            onEpisodePlayClicked = onEpisodePlayClicked,
+                            onEpisodePauseClicked = onEpisodePauseClicked,
+                            onEpisodeAddToQueueClicked = onEpisodeAddToQueueClicked,
+                            onEpisodeRemoveFromQueueClicked = onEpisodeRemoveFromQueueClicked,
+                            onEpisodeDownloadClicked = onEpisodeDownloadClicked,
+                            onEpisodeRemoveDownloadClicked = onEpisodeRemoveDownloadClicked,
+                            onEpisodeCancelDownloadClicked = onEpisodeCancelDownloadClicked,
+                            onEpisodePlayedClicked = onEpisodePlayedClicked,
+                            onEpisodeNotPlayedClicked = onEpisodeNotPlayedClicked,
+                            onEpisodeFavoriteClicked = onEpisodeFavoriteClicked,
+                            onEpisodeNotFavoriteClicked = onEpisodeNotFavoriteClicked,
+                        )
+                    }
                 }
             }
         }
@@ -334,6 +380,15 @@ private fun LibraryTab.labelRes(): Int =
         LibraryTab.DOWNLOADS -> R.string.library_downloads
         LibraryTab.FAVORITES -> R.string.library_favorites
         LibraryTab.HISTORY -> R.string.library_history
+    }
+
+private fun LibraryTabState.toLibraryTab(): LibraryTab =
+    when (this) {
+        is LibraryTabState.Subscriptions -> LibraryTab.SUBSCRIPTIONS
+        is LibraryTabState.Queue -> LibraryTab.QUEUE
+        is LibraryTabState.Downloads -> LibraryTab.DOWNLOADS
+        is LibraryTabState.Favorites -> LibraryTab.FAVORITES
+        is LibraryTabState.History -> LibraryTab.HISTORY
     }
 
 @Composable
