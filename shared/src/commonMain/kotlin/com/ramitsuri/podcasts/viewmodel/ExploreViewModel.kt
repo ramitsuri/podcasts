@@ -1,8 +1,6 @@
 package com.ramitsuri.podcasts.viewmodel
 
-import com.ramitsuri.podcasts.model.distinctActivePlayback
 import com.ramitsuri.podcasts.model.ui.ExploreViewState
-import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.TrendingPodcastsRepository
 import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.CategoryHelper
@@ -19,7 +17,6 @@ import kotlin.time.Duration.Companion.hours
 
 class ExploreViewModel(
     private val trendingPodcastsRepository: TrendingPodcastsRepository,
-    playbackStateHolder: PlaybackStateHolder,
     private val settings: Settings,
     private val clock: Clock,
     private val languageHelper: LanguageHelper,
@@ -30,11 +27,10 @@ class ExploreViewModel(
     val state =
         combine(
             trendingPodcastsRepository.getAllFlow(),
-            playbackStateHolder.state.distinctActivePlayback(),
             settings.getTrendingPodcastsLanguages(languageHelper.getDefaultLanguages()),
             settings.getTrendingPodcastsCategories(categoryHelper.defaultCategories),
             isRefreshing,
-        ) { podcasts, playbackState, selectedLanguages, selectedCategories, isRefreshing ->
+        ) { podcasts, selectedLanguages, selectedCategories, isRefreshing ->
             val podcastsByCategory =
                 selectedCategories
                     .sorted()
@@ -51,7 +47,6 @@ class ExploreViewModel(
                 selectedLanguages = selectedLanguages,
                 categories = categoryHelper.categories,
                 selectedCategories = selectedCategories.sorted(),
-                currentlyPlayingEpisodeArtworkUrl = playbackState.playingEpisode?.podcastImageUrl,
             )
         }.onStart {
             refreshIfNecessary()

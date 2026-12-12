@@ -13,6 +13,8 @@
     <string name="cancel">Cancel</string>
     <string name="subscriptions">Subscriptions</string>
     <string name="search">Search</string>
+    <string name="search_podcasts">Search podcasts</string>
+    <string name="clear_search">Clear search</string>
     <string name="menu">Dropdown menu</string>
     <string name="subscribe">Subscribe</string>
     <string name="subscribed">Subscribed</string>
@@ -263,6 +265,7 @@
     <string name="backup_restore_restore">Restore</string>
 
     <!-- Trending -->
+    <string name="trending_filter">Filter trending podcasts</string>
     <string name="trending_two_languages">Select up to 2 languages</string>
     <string name="trending_five_categories">Select up to 5 categories</string>
     <string name="trending_podcasts_unavailable">No podcasts available.\nAdjust settings and try again!</string>

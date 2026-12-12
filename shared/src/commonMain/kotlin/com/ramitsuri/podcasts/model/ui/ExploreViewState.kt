@@ -9,5 +9,4 @@ data class ExploreViewState(
     val selectedLanguages: List<String> = emptyList(),
     val categories: List<String> = emptyList(),
     val selectedCategories: List<String> = emptyList(),
-    val currentlyPlayingEpisodeArtworkUrl: String? = null,
 )

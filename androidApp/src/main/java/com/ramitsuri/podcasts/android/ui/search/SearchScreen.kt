@@ -1,67 +1,52 @@
 package com.ramitsuri.podcasts.android.ui.search
 
-import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
-import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
-import com.ramitsuri.podcasts.android.ui.components.PodcastInfoItem
-import com.ramitsuri.podcasts.android.ui.components.TopAppBar
+import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
+import com.ramitsuri.podcasts.android.ui.components.Image
+import com.ramitsuri.podcasts.android.ui.components.SearchBarPill
+import com.ramitsuri.podcasts.android.ui.components.StatusPlaceholder
 import com.ramitsuri.podcasts.android.ui.components.podcast
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.Podcast
 import com.ramitsuri.podcasts.model.ui.SearchResult
 import com.ramitsuri.podcasts.model.ui.SearchViewState
-import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val ResultArtworkSize = 56.dp
+
 @Composable
 fun SearchScreen(
     state: SearchViewState,
@@ -73,241 +58,240 @@ fun SearchScreen(
     onSearchCleared: () -> Unit,
 ) {
     Column(
-        modifier =
-            modifier
-                .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
-        TopAppBar(
+        SearchTopBar(
+            term = state.term,
+            autoFocus = state.result == SearchResult.Default,
             onBack = onBack,
-            scrollBehavior = scrollBehavior,
+            onSearchTermUpdated = onSearchTermUpdated,
+            onSearchRequested = onSearchRequested,
+            onSearchCleared = onSearchCleared,
         )
-        if (state.result !is SearchResult.Searching) {
-            SearchInput(
-                term = state.term,
-                showKeyboardAutomatically = state.result == SearchResult.Default,
-                onSearchTermUpdated = onSearchTermUpdated,
-                onSearchRequested = onSearchRequested,
-                onSearchCleared = onSearchCleared,
-            )
-        }
         SearchOutput(
-            scrollBehavior = scrollBehavior,
             searchResult = state.result,
             onPodcastClicked = onPodcastClicked,
+            onRetryClicked = onSearchRequested,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
         )
     }
 }
 
 @Composable
-private fun SearchInput(
+private fun SearchTopBar(
     term: String,
-    showKeyboardAutomatically: Boolean,
+    autoFocus: Boolean,
+    onBack: () -> Unit,
     onSearchTermUpdated: (String) -> Unit,
     onSearchRequested: () -> Unit,
     onSearchCleared: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val focusManager = LocalFocusManager.current
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    var selection by remember { mutableStateOf(TextRange(term.length)) }
-
-    LaunchedEffect(focusRequester) {
-        if (showKeyboardAutomatically) {
-            delay(100)
-            focusRequester.requestFocus()
-            keyboard?.show()
-        }
-    }
-    Column(
+    Row(
         modifier =
-            modifier
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedTextField(
-            value = TextFieldValue(text = term, selection = selection),
-            onValueChange = {
-                onSearchTermUpdated(it.text)
-                selection = it.selection
-            },
-            keyboardOptions =
-                KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Search,
-                ),
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = stringResource(id = R.string.search),
-                )
-            },
-            trailingIcon =
-                if (term.isNotEmpty()) {
-                    {
-                        IconButton(onClick = onSearchCleared) {
-                            Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = stringResource(id = R.string.search),
-                            )
-                        }
-                    }
-                } else {
-                    { }
-                },
-            singleLine = true,
-            label = { Text(stringResource(id = R.string.search)) },
-            keyboardActions =
-                KeyboardActions(
-                    onSearch = {
-                        focusManager.clearFocus()
-                        onSearchRequested()
-                    },
-                ),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
+        CircularIconButton(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(id = R.string.back),
+            onClick = onBack,
+        )
+        SearchBarPill(
+            query = term,
+            onQueryChange = onSearchTermUpdated,
+            onClear = onSearchCleared,
+            placeholder = stringResource(id = R.string.search_podcasts),
+            autoFocus = autoFocus,
+            onSearch = onSearchRequested,
+            modifier = Modifier.weight(1f),
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchOutput(
-    scrollBehavior: TopAppBarScrollBehavior?,
     searchResult: SearchResult,
     onPodcastClicked: (Long) -> Unit,
+    onRetryClicked: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val bottomDockPadding = LocalBottomDockPadding.current
     when (searchResult) {
-        is SearchResult.Default,
-        is SearchResult.Error,
-        -> {
-            val context = LocalContext.current
-            LaunchedEffect(searchResult) {
-                if (searchResult is SearchResult.Error) {
-                    Toast.makeText(context, context.getString(R.string.generic_error), Toast.LENGTH_SHORT).show()
-                }
-            }
-            SearchDefault()
+        is SearchResult.Default -> {
+            StatusPlaceholder(
+                icon = Icons.Default.Search,
+                iconContentDescription = stringResource(id = R.string.search_tip),
+                title = stringResource(id = R.string.search_tip),
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomDockPadding),
+            )
+        }
+
+        is SearchResult.Error -> {
+            StatusPlaceholder(
+                icon = Icons.Outlined.ErrorOutline,
+                iconContentDescription = stringResource(id = R.string.generic_error),
+                title = stringResource(id = R.string.generic_error),
+                iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                actionLabel = stringResource(id = R.string.retry),
+                onActionClick = onRetryClicked,
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomDockPadding),
+            )
         }
 
         is SearchResult.Searching -> {
-            SearchLoading()
+            SearchLoading(modifier = modifier)
         }
 
         is SearchResult.Success -> {
             SearchResults(
-                scrollBehavior = scrollBehavior,
                 podcasts = searchResult.podcasts,
                 onPodcastClicked = onPodcastClicked,
+                modifier = modifier,
             )
         }
     }
 }
 
 @Composable
-private fun SearchDefault() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun SearchLoading(modifier: Modifier = Modifier) {
+    val bottomDockPadding = LocalBottomDockPadding.current
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(bottom = bottomDockPadding),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Default.Search,
-            contentDescription = stringResource(id = R.string.search_tip),
-            modifier = Modifier.size(96.dp),
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(id = R.string.search_tip),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
+        CircularProgressIndicator(
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
     }
 }
 
-@Composable
-private fun SearchLoading() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchResults(
-    scrollBehavior: TopAppBarScrollBehavior?,
     podcasts: List<Podcast>,
     onPodcastClicked: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val modifier =
-        if (scrollBehavior == null) {
-            Modifier
-        } else {
-            Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-        }
-    if (podcasts.isNotEmpty()) {
-        LazyColumn(
+    val bottomDockPadding = LocalBottomDockPadding.current
+    if (podcasts.isEmpty()) {
+        StatusPlaceholder(
+            icon = Icons.Default.SearchOff,
+            iconContentDescription = stringResource(id = R.string.search_did_not_find_anything),
+            title = stringResource(id = R.string.search_did_not_find_anything),
             modifier =
                 modifier
-                    .fillMaxWidth(),
+                    .fillMaxSize()
+                    .padding(bottom = bottomDockPadding),
+        )
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxWidth(),
+            contentPadding =
+                PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomDockPadding + 16.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            items(items = podcasts, key = { it.id }) {
-                ColoredHorizontalDivider()
-                PodcastInfoItem(it, onClick = onPodcastClicked)
-            }
-            item {
-                Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
+            items(items = podcasts, key = { it.id }) { podcast ->
+                SearchPodcastRow(
+                    podcast = podcast,
+                    onClick = { onPodcastClicked(podcast.id) },
+                )
             }
         }
-    } else {
-        SearchResultsEmpty()
     }
 }
 
 @Composable
-private fun SearchResultsEmpty() {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun SearchPodcastRow(
+    podcast: Podcast,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(role = Role.Button, onClick = onClick),
     ) {
-        Icon(
-            imageVector = Icons.Default.SearchOff,
-            contentDescription = stringResource(id = R.string.search_did_not_find_anything),
-            modifier = Modifier.size(96.dp),
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(id = R.string.search_did_not_find_anything),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                url = podcast.artwork,
+                contentDescription = podcast.title,
+                modifier =
+                    Modifier
+                        .size(ResultArtworkSize)
+                        .clip(MaterialTheme.shapes.small),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = podcast.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (podcast.author.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = podcast.author,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun SearchScreenPreviewContent(state: SearchViewState) {
+    SearchScreen(
+        state = state,
+        onBack = {},
+        onSearchTermUpdated = {},
+        onSearchRequested = {},
+        onSearchCleared = {},
+        onPodcastClicked = {},
+    )
 }
 
 @ThemePreview
 @Composable
 private fun SearchScreenPreview_Default() {
     PreviewTheme {
-        SearchScreen(
-            state = SearchViewState(term = ""),
-            onBack = { },
-            onSearchTermUpdated = { },
-            onSearchRequested = { },
-            onSearchCleared = { },
-            onPodcastClicked = { },
-        )
+        SearchScreenPreviewContent(state = SearchViewState(term = ""))
     }
 }
 
@@ -315,14 +299,7 @@ private fun SearchScreenPreview_Default() {
 @Composable
 private fun SearchScreenPreview_Default_SearchTermNotEmpty() {
     PreviewTheme {
-        SearchScreen(
-            state = SearchViewState(term = "Science Vs"),
-            onBack = { },
-            onSearchTermUpdated = { },
-            onSearchRequested = { },
-            onSearchCleared = { },
-            onPodcastClicked = { },
-        )
+        SearchScreenPreviewContent(state = SearchViewState(term = "Science Vs"))
     }
 }
 
@@ -330,14 +307,7 @@ private fun SearchScreenPreview_Default_SearchTermNotEmpty() {
 @Composable
 private fun SearchScreenPreview_Loading() {
     PreviewTheme {
-        SearchScreen(
-            state = SearchViewState(term = "", result = SearchResult.Searching),
-            onBack = { },
-            onSearchTermUpdated = { },
-            onSearchRequested = { },
-            onSearchCleared = { },
-            onPodcastClicked = { },
-        )
+        SearchScreenPreviewContent(state = SearchViewState(term = "Science Vs", result = SearchResult.Searching))
     }
 }
 
@@ -345,14 +315,7 @@ private fun SearchScreenPreview_Loading() {
 @Composable
 private fun SearchScreenPreview_Error() {
     PreviewTheme {
-        SearchScreen(
-            state = SearchViewState(term = "", result = SearchResult.Error),
-            onBack = { },
-            onSearchTermUpdated = { },
-            onSearchRequested = { },
-            onSearchCleared = { },
-            onPodcastClicked = { },
-        )
+        SearchScreenPreviewContent(state = SearchViewState(term = "Science Vs", result = SearchResult.Error))
     }
 }
 
@@ -360,13 +323,8 @@ private fun SearchScreenPreview_Error() {
 @Composable
 private fun SearchScreenPreview_Success_Empty() {
     PreviewTheme {
-        SearchScreen(
-            state = SearchViewState(term = "", result = SearchResult.Success(listOf())),
-            onBack = { },
-            onSearchTermUpdated = { },
-            onSearchRequested = { },
-            onSearchCleared = { },
-            onPodcastClicked = { },
+        SearchScreenPreviewContent(
+            state = SearchViewState(term = "Nonexistent", result = SearchResult.Success(listOf())),
         )
     }
 }
@@ -375,27 +333,22 @@ private fun SearchScreenPreview_Success_Empty() {
 @Composable
 private fun SearchScreenPreview_Success_NotEmpty() {
     PreviewTheme {
-        SearchScreen(
+        SearchScreenPreviewContent(
             state =
                 SearchViewState(
-                    term = "",
+                    term = "Science",
                     result =
                         SearchResult.Success(
                             listOf(
-                                podcast(),
-                                podcast(),
-                                podcast(),
-                                podcast(),
-                                podcast(),
-                                podcast(),
+                                podcast(id = 1),
+                                podcast(id = 2),
+                                podcast(id = 3),
+                                podcast(id = 4),
+                                podcast(id = 5),
+                                podcast(id = 6),
                             ),
                         ),
                 ),
-            onBack = { },
-            onSearchTermUpdated = { },
-            onSearchRequested = { },
-            onSearchCleared = { },
-            onPodcastClicked = { },
         )
     }
 }

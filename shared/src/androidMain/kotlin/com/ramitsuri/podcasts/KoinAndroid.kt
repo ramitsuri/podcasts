@@ -98,7 +98,6 @@ actual val platformModule =
         viewModel<ExploreViewModel> {
             ExploreViewModel(
                 trendingPodcastsRepository = get<TrendingPodcastsRepository>(),
-                playbackStateHolder = get<PlaybackStateHolder>(),
                 settings = get<Settings>(),
                 clock = get<Clock>(),
                 languageHelper = get<LanguageHelper>(),

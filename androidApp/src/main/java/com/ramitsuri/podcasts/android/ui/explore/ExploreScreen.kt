@@ -3,46 +3,41 @@ package com.ramitsuri.podcasts.android.ui.explore
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,28 +45,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
-import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
-import com.ramitsuri.podcasts.android.ui.components.CenteredTitleTopAppBar
-import com.ramitsuri.podcasts.android.ui.components.ColoredHorizontalDivider
+import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
 import com.ramitsuri.podcasts.android.ui.components.Image
+import com.ramitsuri.podcasts.android.ui.components.SearchBarPill
+import com.ramitsuri.podcasts.android.ui.components.StatusPlaceholder
 import com.ramitsuri.podcasts.android.ui.components.trendingPodcast
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.TrendingPodcast
 import com.ramitsuri.podcasts.model.ui.ExploreViewState
+
+private val PodcastTileWidth = 124.dp
+
+internal fun filterSelectorItems(
+    allItems: List<String>,
+    query: String,
+): List<String> {
+    val trimmedQuery = query.trim()
+    if (trimmedQuery.isEmpty()) {
+        return allItems
+    }
+    return allItems.filter { it.contains(trimmedQuery, ignoreCase = true) }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,21 +88,20 @@ fun ExploreScreen(
     onRefresh: () -> Unit,
 ) {
     Column(
-        modifier =
-            modifier
-                .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
-        CenteredTitleTopAppBar(
-            currentlyPlayingArtworkUrl = state.currentlyPlayingEpisodeArtworkUrl,
-            scrollBehavior = scrollBehavior,
-            onSettingsClicked = onSettingsClicked,
+        ExploreHeader(onSettingsClicked = onSettingsClicked)
+        SearchBarPill(
+            placeholder = stringResource(id = R.string.search_podcasts),
+            onClick = onSearchClicked,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        SearchRow(onSearchClicked = onSearchClicked)
         ExploreContent(
             state = state,
-            scrollBehavior = scrollBehavior,
             onPodcastClicked = onPodcastClicked,
             onLanguageClicked = onLanguageClicked,
             onCategoryClicked = onCategoryClicked,
@@ -110,40 +111,24 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun SearchRow(onSearchClicked: () -> Unit) {
-    Box(
+private fun ExploreHeader(onSettingsClicked: () -> Unit) {
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(IntrinsicSize.Min),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
-            value = TextFieldValue(text = ""),
-            onValueChange = {},
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = stringResource(id = R.string.search),
-                )
-            },
-            singleLine = true,
-            label = { Text(stringResource(id = R.string.search)) },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .focusProperties { canFocus = false },
+        Text(
+            text = stringResource(id = R.string.nav_explore),
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.primary,
         )
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight()
-                    .clickable(
-                        onClick = onSearchClicked,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ),
+        CircularIconButton(
+            imageVector = Icons.Filled.Settings,
+            contentDescription = stringResource(id = R.string.settings),
+            onClick = onSettingsClicked,
         )
     }
 }
@@ -152,7 +137,6 @@ private fun SearchRow(onSearchClicked: () -> Unit) {
 @Composable
 private fun ExploreContent(
     state: ExploreViewState,
-    scrollBehavior: TopAppBarScrollBehavior,
     onPodcastClicked: (Long) -> Unit,
     onLanguageClicked: (String) -> Unit,
     onCategoryClicked: (String) -> Unit,
@@ -165,23 +149,17 @@ private fun ExploreContent(
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             TrendingPodcastsHeader(
                 onShowLanguageCategoriesSelector = { showLanguageCategoriesSelector = true },
             )
             if (state.podcastsByCategory.isEmpty()) {
-                EmptyItem(
-                    modifier =
-                        Modifier
-                            .weight(1f),
-                )
+                EmptyItem(modifier = Modifier.weight(1f))
             } else {
                 TrendingPodcasts(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    modifier = Modifier.weight(1f),
                     podcastsByCategory = state.podcastsByCategory,
                     onPodcastClicked = onPodcastClicked,
                 )
@@ -206,18 +184,14 @@ private fun ExploreContent(
         show = showLanguageSelector,
         selectedLanguages = state.selectedLanguages,
         languages = state.languages,
-        onLanguageClicked = {
-            onLanguageClicked(it)
-        },
+        onLanguageClicked = onLanguageClicked,
         onDismissRequest = { showLanguageSelector = false },
     )
     CategoriesSelector(
         show = showCategoriesSelector,
         selectedCategories = state.selectedCategories,
         categories = state.categories,
-        onCategoryClicked = {
-            onCategoryClicked(it)
-        },
+        onCategoryClicked = onCategoryClicked,
         onDismissRequest = { showCategoriesSelector = false },
     )
 }
@@ -229,84 +203,69 @@ private fun TrendingPodcasts(
     podcastsByCategory: Map<String, List<TrendingPodcast>>,
     onPodcastClicked: (Long) -> Unit,
 ) {
+    val bottomDockPadding = LocalBottomDockPadding.current
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = bottomDockPadding + 16.dp),
     ) {
         podcastsByCategory
             .forEach { (category, podcasts) ->
-                stickyHeader {
+                stickyHeader(key = "header_$category") {
                     Text(
                         text = category,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.background)
-                                .padding(16.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
-                item {
+                item(key = "row_$category") {
                     PodcastsRow(podcasts = podcasts, onPodcastClicked = onPodcastClicked)
-                }
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    ColoredHorizontalDivider()
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
             }
-        item {
-            Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
-        }
     }
 }
 
 @Composable
 private fun TrendingPodcastsHeader(onShowLanguageCategoriesSelector: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(id = R.string.trending),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(modifier = Modifier.weight(1f))
-        IconButton(onClick = onShowLanguageCategoriesSelector) {
-            Icon(
-                imageVector = Icons.Filled.Tune,
-                contentDescription = stringResource(id = R.string.settings),
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
+        CircularIconButton(
+            imageVector = Icons.Filled.Tune,
+            contentDescription = stringResource(id = R.string.trending_filter),
+            onClick = onShowLanguageCategoriesSelector,
+        )
     }
 }
 
 @Composable
 private fun EmptyItem(modifier: Modifier = Modifier) {
-    Column(
+    val bottomDockPadding = LocalBottomDockPadding.current
+    StatusPlaceholder(
+        icon = Icons.Default.SearchOff,
+        iconContentDescription = stringResource(id = R.string.trending_podcasts_unavailable),
+        title = stringResource(id = R.string.trending_podcasts_unavailable),
         modifier =
             modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            imageVector = Icons.Default.SearchOff,
-            contentDescription = stringResource(id = R.string.trending_podcasts_unavailable),
-            modifier = Modifier.size(96.dp),
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(id = R.string.trending_podcasts_unavailable),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
-    }
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = bottomDockPadding),
+    )
 }
 
 @Composable
@@ -317,19 +276,22 @@ private fun PodcastsRow(
     if (podcasts.isEmpty()) {
         Text(
             text = stringResource(R.string.trending_podcasts_no_podcasts_for_category),
-            modifier = Modifier.padding(24.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
-    }
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-    ) {
-        items(podcasts) { podcast ->
-            TrendingPodcastItem(
-                podcast = podcast,
-                onClicked = { onPodcastClicked(it.id) },
-            )
+    } else {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            items(items = podcasts, key = { it.id }) { podcast ->
+                TrendingPodcastItem(
+                    podcast = podcast,
+                    onClicked = { onPodcastClicked(it.id) },
+                )
+            }
         }
     }
 }
@@ -339,36 +301,50 @@ private fun TrendingPodcastItem(
     podcast: TrendingPodcast,
     onClicked: (TrendingPodcast) -> Unit,
 ) {
-    Column(
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier =
             Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(onClick = { onClicked(podcast) })
-                .padding(8.dp)
-                .sizeIn(maxWidth = 112.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+                .width(PodcastTileWidth)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClick = { onClicked(podcast) }),
     ) {
-        Image(
-            url = podcast.artwork,
-            contentDescription = podcast.title,
-            modifier =
-                Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .size(112.dp),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            style = MaterialTheme.typography.bodyMedium,
-            text = podcast.title,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-        )
-        Text(
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            text = podcast.author,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Column(
+            modifier = Modifier.padding(6.dp),
+        ) {
+            Image(
+                url = podcast.artwork,
+                contentDescription = podcast.title,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(MaterialTheme.shapes.small),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    text = podcast.title,
+                    maxLines = 2,
+                    minLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    text = podcast.author,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -385,20 +361,77 @@ private fun LanguageCategoriesSelector(
         show = show,
         onDismissRequest = onDismissRequest,
         content = {
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.language),
-                subtitle = selectedLanguages.joinToString(", "),
-                endIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                onClick = onLanguageSelectorClicked,
-            )
-            BottomSheetDialogMenuItem(
-                text = stringResource(id = R.string.categories),
-                subtitle = selectedCategories.joinToString(", "),
-                endIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                onClick = onCategorySelectorClicked,
-            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FilterCategoryRow(
+                    title = stringResource(id = R.string.language),
+                    subtitle = selectedLanguages.joinToString(", "),
+                    onClick = onLanguageSelectorClicked,
+                )
+                FilterCategoryRow(
+                    title = stringResource(id = R.string.categories),
+                    subtitle = selectedCategories.joinToString(", "),
+                    onClick = onCategorySelectorClicked,
+                )
+            }
         },
     )
+}
+
+@Composable
+private fun FilterCategoryRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -411,6 +444,7 @@ private fun LanguageSelector(
 ) {
     Selector(
         show = show,
+        title = stringResource(id = R.string.language),
         helperText = stringResource(id = R.string.trending_two_languages),
         selectedItems = selectedLanguages,
         allItems = languages,
@@ -429,6 +463,7 @@ private fun CategoriesSelector(
 ) {
     Selector(
         show = show,
+        title = stringResource(id = R.string.categories),
         helperText = stringResource(id = R.string.trending_five_categories),
         selectedItems = selectedCategories,
         allItems = categories,
@@ -437,9 +472,11 @@ private fun CategoriesSelector(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Selector(
     show: Boolean,
+    title: String,
     helperText: String,
     selectedItems: List<String>,
     allItems: List<String>,
@@ -451,45 +488,71 @@ private fun Selector(
         onDismissRequest = onDismissRequest,
         content = {
             var searchText by remember { mutableStateOf("") }
-            val itemsToShow =
-                if (searchText.isBlank() && selectedItems.isNotEmpty()) {
-                    selectedItems + null + allItems // null is for divider
-                } else {
-                    allItems.filter { it.lowercase().startsWith(searchText.lowercase()) }
+            LaunchedEffect(show) {
+                if (!show) {
+                    searchText = ""
                 }
-            SearchTextInput(
-                term = searchText,
-                onSearchTermUpdated = { searchText = it },
-                onSearchCleared = { searchText = "" },
-            )
-            Text(
-                text = helperText,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(16.dp),
-            )
-            LazyColumn {
-                items(
-                    items = itemsToShow,
-                ) { item ->
-                    if (item == null) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 64.dp, vertical = 16.dp),
-                            horizontalArrangement = Arrangement.Center,
+            }
+            val filteredItems =
+                remember(allItems, searchText) {
+                    filterSelectorItems(allItems = allItems, query = searchText)
+                }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = helperText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SearchBarPill(
+                        query = searchText,
+                        onQueryChange = { searchText = it },
+                        onClear = { searchText = "" },
+                        placeholder = stringResource(id = R.string.search),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (searchText.isBlank() && selectedItems.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            ColoredHorizontalDivider()
+                            selectedItems.forEach { selectedItem ->
+                                SelectedFilterPill(
+                                    label = selectedItem,
+                                    onClick = { onItemClicked(selectedItem) },
+                                )
+                            }
                         }
-                    } else {
-                        BottomSheetDialogMenuItem(
-                            text = item,
-                            endIcon =
-                                if (selectedItems.contains(item)) {
-                                    Icons.Default.Check
-                                } else {
-                                    null
-                                },
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(items = filteredItems, key = { it }) { item ->
+                        val selected = item in selectedItems
+                        SelectorOptionRow(
+                            label = item,
+                            selected = selected,
                             onClick = { onItemClicked(item) },
                         )
                     }
@@ -500,50 +563,86 @@ private fun Selector(
 }
 
 @Composable
-private fun SearchTextInput(
-    term: String,
-    onSearchTermUpdated: (String) -> Unit,
-    onSearchCleared: () -> Unit,
+private fun SelectedFilterPill(
+    label: String,
+    onClick: () -> Unit,
 ) {
-    var selection by remember { mutableStateOf(TextRange(term.length)) }
-
-    OutlinedTextField(
-        value = TextFieldValue(text = term, selection = selection),
-        onValueChange = {
-            onSearchTermUpdated(it.text)
-            selection = it.selection
-        },
-        keyboardOptions =
-            KeyboardOptions(
-                capitalization = KeyboardCapitalization.Sentences,
-                imeAction = ImeAction.Search,
-            ),
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = stringResource(id = R.string.search),
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier =
+            Modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
             )
-        },
-        trailingIcon =
-            if (term.isNotEmpty()) {
-                {
-                    IconButton(onClick = onSearchCleared) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = stringResource(id = R.string.search),
-                        )
-                    }
-                }
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectorOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
             } else {
-                { }
+                MaterialTheme.colorScheme.surfaceContainer
             },
-        singleLine = true,
-        label = { Text(stringResource(id = R.string.search)) },
+        contentColor =
+            if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-    )
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
 }
 
 @ThemePreview
@@ -604,8 +703,7 @@ private fun PreviewExploreScreenPodcastsEmpty() {
             state =
                 ExploreViewState(
                     isRefreshing = false,
-                    podcastsByCategory =
-                        mapOf(),
+                    podcastsByCategory = mapOf(),
                     languages = listOf(),
                     selectedLanguages = listOf("English", "Spanish"),
                 ),
