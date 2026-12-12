@@ -1,8 +1,8 @@
 package com.ramitsuri.podcasts.android.ui.episode
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,15 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,13 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import be.digitalia.compose.htmlconverter.HtmlStyle
@@ -47,9 +46,9 @@ import be.digitalia.compose.htmlconverter.htmlToAnnotatedString
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
+import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
-import com.ramitsuri.podcasts.android.ui.components.TopAppBar
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
@@ -57,7 +56,23 @@ import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.EpisodeDetailsViewState
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val PodcastArtworkSize = 64.dp
+
+internal fun formatEpisodeSubtitle(
+    author: String,
+    publishedDate: String?,
+): String =
+    buildList {
+        val trimmedAuthor = author.trim()
+        if (trimmedAuthor.isNotEmpty()) {
+            add(trimmedAuthor)
+        }
+        val trimmedDate = publishedDate?.trim().orEmpty()
+        if (trimmedDate.isNotEmpty()) {
+            add(trimmedDate)
+        }
+    }.joinToString(" · ")
+
 @Composable
 fun EpisodeDetailsScreen(
     state: EpisodeDetailsViewState,
@@ -77,13 +92,17 @@ fun EpisodeDetailsScreen(
     modifier: Modifier = Modifier,
 ) {
     var showErrorDialog by remember { mutableStateOf(false) }
+    val bottomDockPadding = LocalBottomDockPadding.current
+
     Column(modifier = modifier.fillMaxSize()) {
-        val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
-        TopAppBar(onBack = onBack, scrollBehavior = scrollBehavior)
+        EpisodeDetailsTopBar(onBack = onBack)
         val episode = state.episode
         if (episode != null) {
             EpisodeDetails(
-                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 episode = episode,
                 playingState = state.playingState,
                 allowSharingToNotificationJournal = state.allowSharingToNotificationJournal,
@@ -101,8 +120,18 @@ fun EpisodeDetailsScreen(
                 onNotFavoriteClicked = { onEpisodeNotFavoriteClicked(episode.id) },
             )
         } else if (state.loading) {
-            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = bottomDockPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
             }
         } else {
             LaunchedEffect(Unit) {
@@ -111,32 +140,32 @@ fun EpisodeDetailsScreen(
         }
     }
     if (showErrorDialog) {
-        Dialog(
-            onDismissRequest = {
+        MissingEpisodeErrorDialog(
+            onDismiss = {
                 showErrorDialog = false
                 onBack()
             },
-        ) {
-            Card {
-                Column(
-                    modifier =
-                        Modifier
-                            .padding(16.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(text = stringResource(R.string.generic_error))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    TextButton(onClick = onBack) {
-                        Text(text = stringResource(R.string.ok))
-                    }
-                }
-            }
-        }
+        )
     }
 }
 
-@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun EpisodeDetailsTopBar(onBack: () -> Unit) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularIconButton(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(id = R.string.back),
+            onClick = onBack,
+        )
+    }
+}
+
 @Composable
 private fun EpisodeDetails(
     modifier: Modifier = Modifier,
@@ -156,69 +185,40 @@ private fun EpisodeDetails(
     onFavoriteClicked: () -> Unit,
     onNotFavoriteClicked: () -> Unit,
 ) {
+    val bottomDockPadding = LocalBottomDockPadding.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val htmlStyle =
+        remember(linkColor) {
+            HtmlStyle.DEFAULT.copy(
+                linkSpanStyle =
+                    SpanStyle(
+                        color = linkColor,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+            )
+        }
+    val convertedText =
+        remember(episode.description, htmlStyle) {
+            htmlToAnnotatedString(html = episode.description, style = htmlStyle)
+        }
+
     Column(
         modifier =
             modifier
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomDockPadding + 16.dp,
+                ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        onClick = onPodcastNameClicked,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ),
-        ) {
-            Image(
-                url = episode.podcastImageUrl,
-                contentDescription = episode.title,
-                modifier =
-                    Modifier
-                        .clip(MaterialTheme.shapes.small)
-                        .size(64.dp),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
-                ) {
-                    Text(
-                        style = MaterialTheme.typography.bodyLarge,
-                        text = episode.podcastName,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    style = MaterialTheme.typography.bodySmall,
-                    text = episode.podcastAuthor,
-                    maxLines = 1,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        val datePublished = episode.datePublishedInstant
-        if (datePublished != null) {
-            Text(
-                style = MaterialTheme.typography.labelSmall,
-                text = friendlyPublishDate(publishedDateTime = datePublished),
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(style = MaterialTheme.typography.titleLarge, text = episode.title)
-        Spacer(modifier = Modifier.height(8.dp))
-        EpisodeControls(
+        EpisodeHeaderCard(
             episode = episode,
             playingState = playingState,
             allowSharingToNotificationJournal = allowSharingToNotificationJournal,
+            onPodcastNameClicked = onPodcastNameClicked,
             onPlayClicked = onPlayClicked,
             onPauseClicked = onPauseClicked,
             onAddToQueueClicked = onAddToQueueClicked,
@@ -231,56 +231,221 @@ private fun EpisodeDetails(
             onFavoriteClicked = onFavoriteClicked,
             onNotFavoriteClicked = onNotFavoriteClicked,
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        val htmlStyle =
-            HtmlStyle.DEFAULT.copy(
-                linkSpanStyle =
-                    SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-            )
-        val convertedText =
-            remember(episode.description) {
-                htmlToAnnotatedString(html = episode.description, style = htmlStyle)
-            }
-        val color = LocalContentColor.current
-        val uriHandler = LocalUriHandler.current
-        ClickableText(
-            style = MaterialTheme.typography.bodyMedium.copy(color = color),
-            text = convertedText,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { position ->
-                convertedText
-                    .getUrlAnnotations(position, position)
-                    .firstOrNull()?.let { range ->
-                        uriHandler.openUri(range.item.url)
-                    }
-            },
-        )
-        Spacer(modifier = Modifier.height(LocalBottomDockPadding.current))
+        if (convertedText.text.isNotBlank()) {
+            ShowNotesCard(convertedText = convertedText)
+        }
     }
+}
+
+@Composable
+private fun EpisodeHeaderCard(
+    episode: Episode,
+    playingState: PlayingState,
+    allowSharingToNotificationJournal: Boolean,
+    onPodcastNameClicked: () -> Unit,
+    onPlayClicked: () -> Unit,
+    onPauseClicked: () -> Unit,
+    onAddToQueueClicked: () -> Unit,
+    onRemoveFromQueueClicked: () -> Unit,
+    onDownloadClicked: () -> Unit,
+    onRemoveDownloadClicked: () -> Unit,
+    onCancelDownloadClicked: () -> Unit,
+    onPlayedClicked: () -> Unit,
+    onNotPlayedClicked: () -> Unit,
+    onFavoriteClicked: () -> Unit,
+    onNotFavoriteClicked: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(role = Role.Button, onClick = onPodcastNameClicked)
+                        .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    url = episode.podcastImageUrl,
+                    contentDescription = episode.podcastName.ifBlank { episode.title },
+                    modifier =
+                        Modifier
+                            .size(PodcastArtworkSize)
+                            .clip(MaterialTheme.shapes.small),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = episode.podcastName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val datePublished = episode.datePublishedInstant
+                    val formattedDate = datePublished?.let { friendlyPublishDate(publishedDateTime = it) }
+                    val subtitle =
+                        formatEpisodeSubtitle(
+                            author = episode.podcastAuthor,
+                            publishedDate = formattedDate,
+                        )
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Text(
+                text = episode.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            EpisodeControls(
+                episode = episode,
+                playingState = playingState,
+                allowSharingToNotificationJournal = allowSharingToNotificationJournal,
+                onPlayClicked = onPlayClicked,
+                onPauseClicked = onPauseClicked,
+                onAddToQueueClicked = onAddToQueueClicked,
+                onRemoveFromQueueClicked = onRemoveFromQueueClicked,
+                onDownloadClicked = onDownloadClicked,
+                onRemoveDownloadClicked = onRemoveDownloadClicked,
+                onCancelDownloadClicked = onCancelDownloadClicked,
+                onPlayedClicked = onPlayedClicked,
+                onNotPlayedClicked = onNotPlayedClicked,
+                onFavoriteClicked = onFavoriteClicked,
+                onNotFavoriteClicked = onNotFavoriteClicked,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun ShowNotesCard(convertedText: AnnotatedString) {
+    val uriHandler = LocalUriHandler.current
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(id = R.string.episode_details_show_notes),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            ClickableText(
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                text = convertedText,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { position ->
+                    convertedText
+                        .getUrlAnnotations(position, position)
+                        .firstOrNull()?.let { range ->
+                            uriHandler.openUri(range.item.url)
+                        }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissingEpisodeErrorDialog(
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.generic_error),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FilledTonalButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.ok),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeDetailsPreviewContent(state: EpisodeDetailsViewState) {
+    EpisodeDetailsScreen(
+        state = state,
+        onBack = {},
+        onPodcastNameClicked = {},
+        onEpisodePlayClicked = {},
+        onEpisodePauseClicked = {},
+        onEpisodeAddToQueueClicked = {},
+        onEpisodeRemoveFromQueueClicked = {},
+        onEpisodeDownloadClicked = {},
+        onEpisodeRemoveDownloadClicked = {},
+        onEpisodeCancelDownloadClicked = {},
+        onEpisodePlayedClicked = {},
+        onEpisodeNotPlayedClicked = {},
+        onEpisodeFavoriteClicked = {},
+        onEpisodeNotFavoriteClicked = {},
+    )
 }
 
 @ThemePreview
 @Composable
 private fun EpisodeDetailsPreview() {
     PreviewTheme {
-        EpisodeDetailsScreen(
-            state = EpisodeDetailsViewState(episode = episode()),
-            onBack = { },
-            onPodcastNameClicked = { },
-            onEpisodePlayClicked = { },
-            onEpisodePauseClicked = { },
-            onEpisodeAddToQueueClicked = { },
-            onEpisodeRemoveFromQueueClicked = { },
-            onEpisodeDownloadClicked = { },
-            onEpisodeRemoveDownloadClicked = { },
-            onEpisodeCancelDownloadClicked = { },
-            onEpisodePlayedClicked = { },
-            onEpisodeNotPlayedClicked = { },
-            onEpisodeFavoriteClicked = { },
-            onEpisodeNotFavoriteClicked = { },
+        EpisodeDetailsPreviewContent(
+            state = EpisodeDetailsViewState(loading = false, episode = episode()),
+        )
+    }
+}
+
+@ThemePreview
+@Composable
+private fun EpisodeDetailsLoadingPreview() {
+    PreviewTheme {
+        EpisodeDetailsPreviewContent(
+            state = EpisodeDetailsViewState(loading = true, episode = null),
         )
     }
 }
