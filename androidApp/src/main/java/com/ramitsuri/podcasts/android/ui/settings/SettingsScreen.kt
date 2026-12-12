@@ -1,8 +1,6 @@
 package com.ramitsuri.podcasts.android.ui.settings
 
 import android.content.ClipData
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,8 +65,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import com.ramitsuri.podcasts.android.utils.Constants as AppConstants
 
-private const val WIDGET_ITEM_SEEN_DELAY_MS = 2_000L
-
 internal fun removeDownloadsAfterLabelRes(option: RemoveDownloadsAfter): Int =
     when (option) {
         RemoveDownloadsAfter.TWENTY_FOUR_HOURS -> R.string.settings_remove_after_24_hours
@@ -93,17 +89,9 @@ fun SettingsScreen(
     onVersionClicked: () -> Unit,
     onBackupRestoreClicked: () -> Unit,
     onAddWidgetClicked: () -> Unit,
-    onWidgetItemSeen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var markWidgetItemSeen by remember { mutableStateOf(false) }
     val clipboardManager: Clipboard = LocalClipboard.current
-    LaunchedEffect(markWidgetItemSeen) {
-        if (markWidgetItemSeen) {
-            delay(WIDGET_ITEM_SEEN_DELAY_MS)
-            onWidgetItemSeen()
-        }
-    }
     LaunchedEffect(state.clipboardContent) {
         if (state.clipboardContent.isNotBlank()) {
             clipboardManager.setClipEntry(
@@ -150,7 +138,6 @@ fun SettingsScreen(
                     onRemoveUnfinishedAfterSelected = onRemoveUnfinishedAfterSelected,
                 )
                 General(
-                    showWidgetNewBadge = state.showWidgetNewBadge,
                     onBackupRestoreClicked = onBackupRestoreClicked,
                     onVersionClicked = onVersionClicked,
                     onAddWidgetClicked = onAddWidgetClicked,
@@ -160,13 +147,7 @@ fun SettingsScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height((LocalBottomDockPadding.current + 16.dp).coerceAtLeast(1.dp))
-                        .isVisible {
-                            // Marking it seen here because even items behind player and bottom nav bar are considered
-                            // visible. So if spacer (which is at the bottom of screen) is seen, widget item definitely
-                            // was seen.
-                            markWidgetItemSeen = it
-                        },
+                        .height((LocalBottomDockPadding.current + 16.dp).coerceAtLeast(1.dp)),
             )
         }
     }
@@ -278,7 +259,6 @@ private fun FetchSettings(
 
 @Composable
 private fun General(
-    showWidgetNewBadge: Boolean,
     onBackupRestoreClicked: () -> Unit,
     onVersionClicked: () -> Unit,
     onAddWidgetClicked: () -> Unit,
@@ -290,7 +270,6 @@ private fun General(
         TitleSubtitleRow(
             title = stringResource(id = R.string.settings_widget_title),
             subtitle = stringResource(id = R.string.settings_widget_subtitle),
-            hasNewBadge = showWidgetNewBadge,
             onClick = onAddWidgetClicked,
         )
         TitleSubtitleRow(
@@ -352,7 +331,6 @@ private fun SettingsCard(
 private fun TitleSubtitleRow(
     title: String,
     subtitle: String = "",
-    hasNewBadge: Boolean = false,
     onClick: () -> Unit,
 ) {
     SettingsCard(onClick = onClick) {
@@ -363,16 +341,11 @@ private fun TitleSubtitleRow(
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                AnimatedVisibility(hasNewBadge) {
-                    NewBadge()
-                }
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             if (subtitle.isNotEmpty()) {
                 Text(
                     text = subtitle,
@@ -574,25 +547,6 @@ private fun RemoveDownloadsAfterDialog(
 }
 
 @Composable
-private fun NewBadge() {
-    Row {
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.new_badge),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier =
-                Modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = CircleShape,
-                    )
-                    .padding(vertical = 2.dp, horizontal = 8.dp),
-        )
-    }
-}
-
-@Composable
 private fun SettingsPreviewContent(state: SettingsViewState) {
     SettingsScreen(
         state = state,
@@ -606,7 +560,6 @@ private fun SettingsPreviewContent(state: SettingsViewState) {
         toggleShouldDownloadOnWifiOnly = { },
         toggleRemoveFavoritesWhenAutoRemoving = { },
         onAddWidgetClicked = { },
-        onWidgetItemSeen = { },
     )
 }
 
@@ -615,7 +568,7 @@ private fun SettingsPreviewContent(state: SettingsViewState) {
 private fun SettingsPreview_LastFetchTimeNever() {
     PreviewTheme {
         SettingsPreviewContent(
-            state = SettingsViewState(autoPlayNextInQueue = true, showWidgetNewBadge = true),
+            state = SettingsViewState(autoPlayNextInQueue = true),
         )
     }
 }

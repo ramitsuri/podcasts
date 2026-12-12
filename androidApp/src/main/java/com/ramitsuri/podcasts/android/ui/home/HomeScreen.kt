@@ -64,6 +64,7 @@ import be.digitalia.compose.htmlconverter.htmlToString
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
+import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.episode
@@ -81,8 +82,6 @@ import com.ramitsuri.podcasts.model.ui.HomeViewState
 private const val NEXT_PAGE_PREFETCH_OFFSET = 11
 private const val REVIEW_ROTATION_DURATION_MS = 3_000
 private const val FULL_ROTATION_DEGREES = 360f
-private val SettingsButtonSize = 40.dp
-private val SettingsBadgeSize = 10.dp
 private val SubscriptionTileSize = 80.dp
 private val SubscriptionNewBadgeSize = 12.dp
 private val EpisodeArtworkSize = 48.dp
@@ -155,12 +154,9 @@ fun HomeScreen(
             }
         }
         val hapticFeedback = LocalHapticFeedback.current
-        if (state.subscribedPodcasts.isNotEmpty()) {
-            HomeTopBar(
-                showSettingsBadge = state.showSettingsBadge,
-                onSettingsClicked = onSettingsClicked,
-            )
-        }
+        HomeHeader(
+            onSettingsClicked = onSettingsClicked,
+        )
         val bottomDockPadding = LocalBottomDockPadding.current
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -237,48 +233,27 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeTopBar(
-    showSettingsBadge: Boolean,
+private fun HomeHeader(
     onSettingsClicked: () -> Unit,
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.End,
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                    Modifier
-                        .size(SettingsButtonSize)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onSettingsClicked),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = stringResource(id = R.string.settings),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            if (showSettingsBadge) {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    modifier =
-                        Modifier
-                            .size(SettingsBadgeSize)
-                            .border(1.5.dp, color = MaterialTheme.colorScheme.surface, shape = CircleShape)
-                            .align(Alignment.TopEnd),
-                )
-            }
-        }
+        Text(
+            text = stringResource(id = R.string.nav_home),
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        CircularIconButton(
+            imageVector = Icons.Filled.Settings,
+            contentDescription = stringResource(id = R.string.settings),
+            onClick = onSettingsClicked,
+        )
     }
 }
 
@@ -678,7 +653,6 @@ private fun HomeScreenPreview_Loaded() {
                         ),
                     currentlyPlayingEpisodeId = "2",
                     currentlyPlayingEpisodeState = PlayingState.PLAYING,
-                    showSettingsBadge = true,
                 ),
         )
     }

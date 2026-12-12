@@ -69,7 +69,6 @@ actual val platformModule =
                 podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
                 episodeController = get<EpisodeController>(),
                 playbackStateHolder = get<PlaybackStateHolder>(),
-                settings = get<Settings>(),
                 podcastsRepository = get<PodcastsRepository>(),
                 sessionHistoryRepository = get<SessionHistoryRepository>(),
                 clock = get<Clock>(),

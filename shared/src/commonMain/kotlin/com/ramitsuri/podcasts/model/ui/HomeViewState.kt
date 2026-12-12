@@ -11,7 +11,6 @@ data class HomeViewState(
     val currentlyPlayingEpisodeState: PlayingState = PlayingState.NOT_PLAYING,
     val yearEndReviewYear: Int? = null,
     val isRefreshing: Boolean = false,
-    val showSettingsBadge: Boolean = false,
 ) {
     fun playingStateFor(episodeId: String): PlayingState =
         if (currentlyPlayingEpisodeId == episodeId) {

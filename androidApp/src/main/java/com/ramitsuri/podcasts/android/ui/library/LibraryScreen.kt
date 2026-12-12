@@ -70,6 +70,7 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
+import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.episode
@@ -253,24 +254,11 @@ private fun LibraryHeader(onSettingsClicked: () -> Unit) {
             style = MaterialTheme.typography.displaySmall,
             color = MaterialTheme.colorScheme.primary,
         )
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onSettingsClicked),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
-                    contentDescription = stringResource(id = R.string.settings),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+        CircularIconButton(
+            imageVector = Icons.Filled.Settings,
+            contentDescription = stringResource(id = R.string.settings),
+            onClick = onSettingsClicked,
+        )
     }
 }
 

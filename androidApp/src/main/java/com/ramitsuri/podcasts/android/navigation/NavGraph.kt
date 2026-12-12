@@ -547,10 +547,8 @@ fun NavGraph(
                         onAddWidgetClicked = {
                             coroutineScope.launch {
                                 context.addWidget()
-                                viewModel.onWidgetItemSeen()
                             }
                         },
-                        onWidgetItemSeen = viewModel::onWidgetItemSeen,
                         modifier =
                             Modifier
                                 .screen(),

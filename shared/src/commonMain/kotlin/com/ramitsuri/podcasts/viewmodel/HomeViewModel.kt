@@ -6,15 +6,14 @@ import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.repositories.SessionHistoryRepository
-import com.ramitsuri.podcasts.settings.Settings
 import com.ramitsuri.podcasts.utils.EpisodeController
 import com.ramitsuri.podcasts.utils.EpisodeFetcher
 import com.ramitsuri.podcasts.utils.LogHelper
 import com.ramitsuri.podcasts.utils.activeReviewYear
-import com.ramitsuri.podcasts.utils.combine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -29,7 +28,6 @@ class HomeViewModel internal constructor(
     private val podcastsAndEpisodesRepository: PodcastsAndEpisodesRepository,
     private val episodeController: EpisodeController,
     playbackStateHolder: PlaybackStateHolder,
-    private val settings: Settings,
     private val podcastsRepository: PodcastsRepository,
     private val sessionHistoryRepository: SessionHistoryRepository,
     private val clock: Clock,
@@ -57,9 +55,8 @@ class HomeViewModel internal constructor(
                             playbackStateHolder.state.distinctActivePlayback(),
                             hasSessionsFlow,
                             isRefreshing,
-                            settings.hasSeenWidgetItem(),
                         ) { subscribedPodcasts, subscribedEpisodes, playbackState,
-                            hasSessions, isRefreshing, hasSeenWidgetItem,
+                            hasSessions, isRefreshing,
                             ->
                             LogHelper.d(TAG, "Total episodes being shown: ${subscribedEpisodes.size}")
                             val currentlyPlaying = playbackState.playingEpisode
@@ -70,7 +67,6 @@ class HomeViewModel internal constructor(
                                 currentlyPlayingEpisodeState = playbackState.playingState,
                                 yearEndReviewYear = reviewYear?.takeIf { hasSessions },
                                 isRefreshing = isRefreshing,
-                                showSettingsBadge = !hasSeenWidgetItem,
                             )
                         }
                     }

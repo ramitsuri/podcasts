@@ -31,7 +31,6 @@ class SettingsViewModel internal constructor(
             settings.getRemoveCompletedEpisodesAfter(),
             settings.getRemoveUnfinishedEpisodesAfter(),
             settings.shouldDownloadOnWifiOnly(),
-            settings.hasSeenWidgetItem(),
             settings.removeFavoritesWhenAutoRemoving(),
             fetching,
             clipboardContent,
@@ -41,7 +40,6 @@ class SettingsViewModel internal constructor(
                 removeCompletedAfter,
                 removeUnfinishedAfter,
                 shouldDownloadOnWifiOnly,
-                hasSeenWidgetItem,
                 removeFavoritesWhenAutoRemoving,
                 fetching,
                 clipboardContent,
@@ -52,7 +50,6 @@ class SettingsViewModel internal constructor(
                 removeCompletedAfter = removeCompletedAfter,
                 removeUnfinishedAfter = removeUnfinishedAfter,
                 shouldDownloadOnWifiOnly = shouldDownloadOnWifiOnly,
-                showWidgetNewBadge = !hasSeenWidgetItem,
                 fetching = fetching,
                 clipboardContent = clipboardContent,
                 removeFavoritesWhenAutoRemoving = removeFavoritesWhenAutoRemoving,
@@ -94,12 +91,6 @@ class SettingsViewModel internal constructor(
     fun setRemoveUnfinishedAfter(removeUnfinishedAfter: RemoveDownloadsAfter) {
         longLivingScope.launch {
             settings.setRemoveUnfinishedEpisodesAfter(removeUnfinishedAfter)
-        }
-    }
-
-    fun onWidgetItemSeen() {
-        viewModelScope.launch {
-            settings.setHasSeenWidgetItem()
         }
     }
 

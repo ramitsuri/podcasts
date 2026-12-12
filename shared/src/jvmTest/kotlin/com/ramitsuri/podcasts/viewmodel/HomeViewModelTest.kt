@@ -253,7 +253,6 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
             podcastsAndEpisodesRepository = get(),
             episodeController = StubEpisodeController(),
             playbackStateHolder = playbackStateHolder,
-            settings = get(),
             podcastsRepository = get(),
             sessionHistoryRepository = get(),
             clock = get(),

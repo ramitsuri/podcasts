@@ -11,7 +11,6 @@ data class SettingsViewState(
     val removeCompletedAfter: RemoveDownloadsAfter = RemoveDownloadsAfter.THIRTY_DAYS,
     val removeUnfinishedAfter: RemoveDownloadsAfter = RemoveDownloadsAfter.THIRTY_DAYS,
     val shouldDownloadOnWifiOnly: Boolean = false,
-    val showWidgetNewBadge: Boolean = false,
     val clipboardContent: String = "",
     val removeFavoritesWhenAutoRemoving: Boolean = true,
 )
