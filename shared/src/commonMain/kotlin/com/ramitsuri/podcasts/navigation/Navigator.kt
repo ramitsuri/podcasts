@@ -3,8 +3,13 @@ package com.ramitsuri.podcasts.navigation
 import androidx.compose.runtime.toMutableStateList
 import androidx.navigation3.runtime.NavBackStack
 
-class Navigator(startRoute: Route? = null) {
-    private val _backstack = NavBackStack(setOfNotNull(Route.Home, startRoute).toMutableStateList())
+class Navigator(
+    private val _backstack: NavBackStack<Route>
+) {
+    constructor(startRoute: Route? = null) : this(
+        NavBackStack(setOfNotNull(Route.Home, startRoute).toMutableStateList())
+    )
+
     val backstack: List<Route>
         get() = _backstack
 

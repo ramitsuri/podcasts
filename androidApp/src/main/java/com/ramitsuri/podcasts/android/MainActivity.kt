@@ -20,12 +20,14 @@ import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavBackStack
 import com.ramitsuri.podcasts.android.navigation.NavGraph
 import com.ramitsuri.podcasts.android.navigation.deeplink.DeepLinkMatcher
 import com.ramitsuri.podcasts.android.navigation.deeplink.DeepLinkPattern
 import com.ramitsuri.podcasts.android.navigation.deeplink.DeepLinkRequest
 import com.ramitsuri.podcasts.android.navigation.deeplink.KeyDecoder
 import com.ramitsuri.podcasts.android.ui.AppTheme
+import androidx.navigation3.runtime.rememberNavBackStack
 import com.ramitsuri.podcasts.navigation.Navigator
 import com.ramitsuri.podcasts.navigation.Route
 import com.ramitsuri.podcasts.navigation.deepLinkWithArgName
@@ -78,7 +80,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    navigator = remember { Navigator(startRoute = deepLinkRoute) }
+                    val initialRoutes = setOfNotNull(Route.Home, deepLinkRoute).toTypedArray()
+                    @Suppress("UNCHECKED_CAST")
+                    val backstack = rememberNavBackStack(*initialRoutes) as NavBackStack<Route>
+                    navigator = remember(backstack) { Navigator(backstack) }
                     NavGraph(navigator = navigator)
                 }
             }
