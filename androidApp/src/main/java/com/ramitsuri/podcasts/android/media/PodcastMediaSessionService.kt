@@ -1,6 +1,5 @@
 package com.ramitsuri.podcasts.android.media
 
-import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -37,8 +36,7 @@ import com.ramitsuri.podcasts.android.media.MediaSessionConnectionPolicy.toConne
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.ui.SleepTimer
-import com.ramitsuri.podcasts.navigation.Route
-import com.ramitsuri.podcasts.navigation.deepLinkWithArgValue
+import com.ramitsuri.podcasts.navigation.PLAYER_DEEP_LINK_URL
 import com.ramitsuri.podcasts.player.PlayProgressTracker
 import com.ramitsuri.podcasts.player.PlaybackCoordinator
 import com.ramitsuri.podcasts.player.PlaybackStateHolder
@@ -47,7 +45,7 @@ import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.repositories.SessionHistoryRepository
 import com.ramitsuri.podcasts.utils.LogHelper
-import com.ramitsuri.podcasts.utils.getEpisodeDeepLinkIntent
+import com.ramitsuri.podcasts.utils.getDeepLinkIntent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,8 +57,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
@@ -257,12 +255,11 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
 
         launchSuspend {
             playbackStateHolder.state
-                .map { it.activeEpisode }
-                .filterNotNull()
+                .mapNotNull { it.activeEpisode }
                 .distinctUntilChangedBy { it.id to it.podcastId }
                 .collect { episode ->
                     LogHelper.d(TAG, "Updating session activity - episode: ${episode.title}")
-                    getEpisodeDeepLinkIntent(episode)?.let { pendingIntent ->
+                    getDeepLinkIntent(PLAYER_DEEP_LINK_URL)?.let { pendingIntent ->
                         mediaSession?.setSessionActivity(pendingIntent)
                     }
                 }
@@ -834,15 +831,6 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
         return coroutineScope.launch {
             block()
         }
-    }
-
-    private fun getEpisodeDeepLinkIntent(episode: Episode): PendingIntent? {
-        val navDeepLink =
-            Route.EpisodeDetails(
-                episodeId = episode.id,
-                podcastId = episode.podcastId,
-            ).deepLinkWithArgValue ?: return null
-        return getEpisodeDeepLinkIntent(navDeepLink)
     }
 
     companion object {

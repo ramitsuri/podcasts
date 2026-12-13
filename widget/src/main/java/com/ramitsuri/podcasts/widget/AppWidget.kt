@@ -16,8 +16,7 @@ import androidx.glance.currentState
 import coil.imageLoader
 import coil.memory.MemoryCache
 import coil.request.SuccessResult
-import com.ramitsuri.podcasts.navigation.Route
-import com.ramitsuri.podcasts.navigation.deepLinkWithArgValue
+import com.ramitsuri.podcasts.navigation.PLAYER_DEEP_LINK_URL
 import com.ramitsuri.podcasts.utils.LogHelper
 import com.ramitsuri.podcasts.utils.imageRequest
 import com.ramitsuri.podcasts.widget.data.WidgetDefinition
@@ -262,11 +261,7 @@ class AppWidget : GlanceAppWidget() {
             val appWidgetManager = GlanceAppWidgetManager(this)
             if (appWidgetManager.getGlanceIds(AppWidget::class.java).isEmpty()) return
 
-            val url =
-                Route.EpisodeDetails(
-                    episodeId = syncState.episodeId,
-                    podcastId = syncState.podcastId,
-                ).deepLinkWithArgValue ?: return
+            val url = PLAYER_DEEP_LINK_URL
 
             // Pre-load and cache the album art before writing widget state so title, art, and controls update together
             val bitmap = AppWidget().preloadAlbumArt(this, syncState.podcastImageUrl)

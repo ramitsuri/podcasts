@@ -121,6 +121,7 @@ import kotlin.math.roundToInt
 fun NavGraph(
     modifier: Modifier = Modifier,
     navigator: Navigator,
+    expandPlayer: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -159,6 +160,12 @@ fun NavGraph(
             } else {
                 bottomSheetState.animateTo(bottomSheetDetentPeek)
             }
+        }
+    }
+
+    LaunchedEffect(expandPlayer) {
+        if (expandPlayer) {
+            expandOrCollapsePlayer(expand = true)
         }
     }
 

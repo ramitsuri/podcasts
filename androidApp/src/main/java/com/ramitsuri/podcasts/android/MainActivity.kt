@@ -29,6 +29,7 @@ import com.ramitsuri.podcasts.android.navigation.deeplink.KeyDecoder
 import com.ramitsuri.podcasts.android.ui.AppTheme
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.ramitsuri.podcasts.navigation.Navigator
+import com.ramitsuri.podcasts.navigation.PLAYER_DEEP_LINK_URL
 import com.ramitsuri.podcasts.navigation.Route
 import com.ramitsuri.podcasts.navigation.deepLinkWithArgName
 import com.ramitsuri.podcasts.navigation.deepLinkWithArgValue
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enableEdgeToEdge()
 
+        val expandPlayer = isExpandPlayerDeepLink(intent.data)
         val deepLinkRoute = routeFromDeepLink()
 
         setContent {
@@ -84,10 +86,17 @@ class MainActivity : ComponentActivity() {
                     @Suppress("UNCHECKED_CAST")
                     val backstack = rememberNavBackStack(*initialRoutes) as NavBackStack<Route>
                     navigator = remember(backstack) { Navigator(backstack) }
-                    NavGraph(navigator = navigator)
+                    NavGraph(
+                        navigator = navigator,
+                        expandPlayer = expandPlayer,
+                    )
                 }
             }
         }
+    }
+
+    private fun isExpandPlayerDeepLink(uri: Uri?): Boolean {
+        return uri?.toString() == PLAYER_DEEP_LINK_URL
     }
 
     private fun routeFromDeepLink(): Route? {

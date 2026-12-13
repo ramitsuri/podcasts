@@ -6,7 +6,7 @@ import android.content.Intent
 import androidx.core.app.TaskStackBuilder
 import androidx.core.net.toUri
 
-fun Context.getEpisodeDeepLinkIntent(navDeepLink: String): PendingIntent? {
+fun Context.getDeepLinkIntent(navDeepLink: String): PendingIntent? {
     return TaskStackBuilder.create(this).run {
         val mainIntent = Intent(Intent.ACTION_VIEW, navDeepLink.toUri())
         addNextIntentWithParentStack(mainIntent)

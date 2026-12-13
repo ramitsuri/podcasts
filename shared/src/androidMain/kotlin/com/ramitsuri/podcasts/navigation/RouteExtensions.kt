@@ -43,3 +43,4 @@ fun Episode?.sharePodcastInfo(): SharePodcastInfo? {
 }
 
 private const val DEEP_LINK_BASE_URL = "https://ramitsuri.github.io/podcasts"
+const val PLAYER_DEEP_LINK_URL = "$DEEP_LINK_BASE_URL/player"
