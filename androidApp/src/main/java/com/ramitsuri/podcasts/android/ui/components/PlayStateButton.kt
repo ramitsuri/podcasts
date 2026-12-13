@@ -6,11 +6,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -34,11 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -56,16 +51,11 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.utils.minutesFormatted
 import com.ramitsuri.podcasts.model.PlayingState
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 private const val STATE_CHANGE_DURATION_MS = 120
 private val StateChangeEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private const val WAVE_ANIMATION_DURATION_MS = 1100
-private const val WAVE_CYCLES = 2f
-private const val WAVE_STEPS = 24
 private const val IN_PROGRESS_FILL_ALPHA = 0.14f
 
 @Composable
@@ -331,45 +321,31 @@ private fun PlayingWaveIndicator(
     color: Color,
     contentDescription: String,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "playing wave indicator")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = WAVE_ANIMATION_DURATION_MS, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-        label = "playing wave phase",
-    )
+    val squigglesSpec = SquigglySlider.SquigglesSpec()
+    val squigglesAnimator = SquigglySlider.rememberSquigglesAnimator()
     Box(
         modifier =
             Modifier
-                .size(width = 20.dp, height = 16.dp)
+                .size(width = 24.dp, height = 16.dp)
                 .semantics { this.contentDescription = contentDescription },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val midY = size.height / 2f
-            val amplitude = size.height * 0.28f
-            val strokeWidth = 2.dp.toPx()
             val path = Path()
-            for (step in 0..WAVE_STEPS) {
-                val fraction = step.toFloat() / WAVE_STEPS
-                val x = fraction * size.width
-                val angle = fraction * WAVE_CYCLES * (2f * PI).toFloat() - phase
-                val y = midY + amplitude * sin(angle)
-                if (step == 0) {
-                    path.moveTo(x, y)
-                } else {
-                    path.lineTo(x, y)
-                }
+            with(SquigglySlider) {
+                path.buildSquigglesFor(
+                    drawScope = this@Canvas,
+                    squigglesSpec = squigglesSpec,
+                    startOffset = Offset(0f, center.y),
+                    endOffset = Offset(size.width, center.y),
+                    animationProgress = squigglesAnimator.animationProgress,
+                )
             }
             drawPath(
                 path = path,
                 color = color,
                 style =
                     Stroke(
-                        width = strokeWidth,
+                        width = squigglesSpec.strokeWidth.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     ),

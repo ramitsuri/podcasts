@@ -251,29 +251,40 @@ object SquigglySlider {
                                 x = sliderStart.x + (sliderEnd.x - sliderStart.x) * sliderState.coercedValueAsFraction,
                                 y = center.y,
                             )
-                        drawLine(
-                            color = inactiveTrackColor,
-                            start = sliderValueEnd,
-                            end = sliderEnd,
-                            strokeWidth = squigglesSpec.strokeWidth.toPx(),
-                            cap = StrokeCap.Round,
-                        )
                         path.rewind()
                         path.buildSquigglesFor(
                             drawScope = this,
                             squigglesSpec = squigglesSpec.copy(amplitude = animatedAmplitude),
-                            startOffset = sliderStart,
-                            endOffset = sliderValueEnd,
+                            startOffset = sliderLeft,
+                            endOffset = sliderRight,
                             animationProgress = squigglesAnimator.animationProgress,
                         )
+
+                        // Draw the inactive track (entire path)
+                        drawPath(
+                            path = path,
+                            color = inactiveTrackColor,
+                            style = pathStyle,
+                        )
+
                         // Clip the active track because it can exceed the
                         // thumb's offset because of its rounded shape.
-                        clipRect(right = sliderValueEnd.x) {
-                            drawPath(
-                                path = path,
-                                color = activeTrackColor,
-                                style = pathStyle,
-                            )
+                        if (isRtl) {
+                            clipRect(left = sliderValueEnd.x) {
+                                drawPath(
+                                    path = path,
+                                    color = activeTrackColor,
+                                    style = pathStyle,
+                                )
+                            }
+                        } else {
+                            clipRect(right = sliderValueEnd.x) {
+                                drawPath(
+                                    path = path,
+                                    color = activeTrackColor,
+                                    style = pathStyle,
+                                )
+                            }
                         }
                     }
                 },
@@ -309,7 +320,7 @@ object SquigglySlider {
     /**
      * Maths copied from [squigglyspans](https://github.com/samruston/squigglyspans).
      */
-    private fun Path.buildSquigglesFor(
+    internal fun Path.buildSquigglesFor(
         drawScope: DrawScope,
         squigglesSpec: SquigglesSpec,
         startOffset: Offset,
@@ -376,22 +387,6 @@ private fun SliderColors.trackColor(
     } else {
         if (active) disabledActiveTrackColor else disabledInactiveTrackColor
     }
-
-@ExperimentalMaterial3Api
-private val SliderState.coercedValueAsFraction
-    get() =
-        calcFraction(
-            trackRange.start,
-            trackRange.endInclusive,
-            value.coerceIn(trackRange.start, trackRange.endInclusive),
-        )
-
-// Calculate the 0..1 fraction that `pos` value represents between `a` and `b`
-private fun calcFraction(
-    a: Float,
-    b: Float,
-    pos: Float,
-) = (if (b - a == 0f) 0f else (pos - a) / (b - a)).coerceIn(0f, 1f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview
