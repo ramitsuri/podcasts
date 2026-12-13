@@ -2,12 +2,10 @@
 
 package com.ramitsuri.podcasts.android.ui.explore
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,7 +31,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,21 +42,16 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
@@ -75,7 +66,6 @@ import com.ramitsuri.podcasts.android.ui.components.trendingPodcast
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.TrendingPodcast
 import com.ramitsuri.podcasts.model.ui.ExploreViewState
-import kotlin.math.roundToInt
 
 private val PodcastTileWidth = 124.dp
 
@@ -90,7 +80,6 @@ internal fun filterSelectorItems(
     return allItems.filter { it.contains(trimmedQuery, ignoreCase = true) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
     state: ExploreViewState,
@@ -163,7 +152,6 @@ private fun ExploreHeader(onSettingsClicked: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExploreContent(
     state: ExploreViewState,
@@ -187,7 +175,10 @@ private fun ExploreContent(
             PullToRefreshDefaults.LoadingIndicator(
                 state = pullToRefreshState,
                 isRefreshing = state.isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topPadding),
             )
         },
     ) {
@@ -243,7 +234,6 @@ private fun ExploreContent(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrendingPodcasts(
     modifier: Modifier = Modifier,
@@ -526,7 +516,6 @@ private fun CategoriesSelector(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Selector(
     show: Boolean,
