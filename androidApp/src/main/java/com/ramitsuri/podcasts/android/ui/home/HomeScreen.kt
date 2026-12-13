@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ramitsuri.podcasts.android.ui.home
 
 import androidx.compose.animation.core.LinearEasing
@@ -41,6 +43,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -165,6 +169,7 @@ fun HomeScreen(
     val hapticFeedback = LocalHapticFeedback.current
     val bottomDockPadding = LocalBottomDockPadding.current
 
+    val pullToRefreshState = rememberPullToRefreshState()
     CollapsibleHeaderLayout(
         scrollBehavior = scrollBehavior,
         header = {
@@ -177,6 +182,14 @@ fun HomeScreen(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
+            state = pullToRefreshState,
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = pullToRefreshState,
+                    isRefreshing = state.isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            },
         ) {
             LazyColumn(
                 state = lazyListState,

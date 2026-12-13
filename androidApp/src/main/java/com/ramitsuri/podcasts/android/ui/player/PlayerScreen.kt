@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ramitsuri.podcasts.android.ui.player
 
 import androidx.annotation.StringRes
@@ -39,9 +41,9 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -833,14 +835,12 @@ private fun ExpandedPlayPauseButton(
                 }
 
                 is MiniPlayerPlayActionState.Loading -> {
-                    CircularProgressIndicator(
+                    LoadingIndicator(
                         modifier =
                             Modifier
                                 .size(28.dp)
                                 .semantics { this.contentDescription = contentDescription },
-                        strokeWidth = 3.dp,
                         color = MaterialTheme.colorScheme.onPrimary,
-                        trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = MINI_PLAYER_TRACK_ALPHA),
                     )
                 }
             }
@@ -1179,14 +1179,12 @@ private fun MiniPlayerPlayButton(
                 }
 
                 is MiniPlayerPlayActionState.Loading -> {
-                    CircularProgressIndicator(
+                    LoadingIndicator(
                         modifier =
                             Modifier
                                 .size(20.dp)
                                 .semantics { this.contentDescription = contentDescription },
-                        strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = MINI_PLAYER_TRACK_ALPHA),
                     )
                 }
             }

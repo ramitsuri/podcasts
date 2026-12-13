@@ -3,6 +3,7 @@ agp = "9.4.1"
 kotlin = "2.4.20"
 
 compose-bom = "2026.09.00"
+material3 = "1.5.0"
 
 androidx-activityCompose = "1.13.0"
 androidx-lifecycle = "2.11.0"
@@ -49,7 +50,7 @@ compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
-compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 compose-icons = { module = "androidx.compose.material:material-icons-extended" }
 compose-icons-extended = { module = "androidx.compose.material:material-icons-core" }
 compose-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "compose-lifecycle" }

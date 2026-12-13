@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ramitsuri.podcasts.android.ui.search
 
 import androidx.compose.foundation.clickable
@@ -20,7 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -176,9 +178,8 @@ private fun SearchLoading(modifier: Modifier = Modifier) {
                 .padding(bottom = bottomDockPadding),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(
+        LoadingIndicator(
             color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
     }
 }

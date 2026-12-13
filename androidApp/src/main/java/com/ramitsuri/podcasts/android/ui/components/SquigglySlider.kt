@@ -91,10 +91,11 @@ fun SquigglySlider(
     squigglesAnimator: SquigglySlider.SquigglesAnimator = SquigglySlider.rememberSquigglesAnimator(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    val sliderState = remember(value) { SliderState(value = value) }
     val sliderHeight = (squigglesSpec.strokeWidth * SLIDER_HEIGHT_MULTIPLIER).coerceAtLeast(MinSliderHeight)
     Column(modifier = modifier.fillMaxWidth()) {
         Slider(
-            value = value,
+            state = sliderState,
             onValueChange = onValueChange,
             colors = colors,
             interactionSource = interactionSource,
@@ -380,9 +381,9 @@ private fun SliderColors.trackColor(
 private val SliderState.coercedValueAsFraction
     get() =
         calcFraction(
-            valueRange.start,
-            valueRange.endInclusive,
-            value.coerceIn(valueRange.start, valueRange.endInclusive),
+            trackRange.start,
+            trackRange.endInclusive,
+            value.coerceIn(trackRange.start, trackRange.endInclusive),
         )
 
 // Calculate the 0..1 fraction that `pos` value represents between `a` and `b`

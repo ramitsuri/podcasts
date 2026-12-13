@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ramitsuri.podcasts.android.ui.components
 
 import androidx.annotation.StringRes
@@ -25,7 +27,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.DownloadForOffline
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -475,19 +477,17 @@ private fun CircularDownloadRing(
     ) {
         val trackColor = contentColor.copy(alpha = DOWNLOAD_TRACK_ALPHA)
         if (progress != null) {
-            CircularProgressIndicator(
+            CircularWavyProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.size(34.dp),
                 color = contentColor,
                 trackColor = trackColor,
-                strokeWidth = 2.5.dp,
             )
         } else {
-            CircularProgressIndicator(
+            CircularWavyProgressIndicator(
                 modifier = Modifier.size(34.dp),
                 color = contentColor,
                 trackColor = trackColor,
-                strokeWidth = 2.5.dp,
             )
         }
         Icon(

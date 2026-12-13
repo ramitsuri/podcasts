@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ramitsuri.podcasts.android.ui.importsub
 
 import android.net.Uri
@@ -21,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,7 +90,7 @@ fun ImportSubscriptionsScreen(
             onBack = onBack,
         )
         if (viewState.isLoading) {
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 modifier =
                     Modifier
                         .fillMaxWidth()

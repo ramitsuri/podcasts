@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ramitsuri.podcasts.android.ui.components
 
 import androidx.annotation.StringRes
@@ -26,8 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,7 +67,6 @@ private const val WAVE_ANIMATION_DURATION_MS = 1100
 private const val WAVE_CYCLES = 2f
 private const val WAVE_STEPS = 24
 private const val IN_PROGRESS_FILL_ALPHA = 0.14f
-private const val TRACK_ALPHA = 0.25f
 
 @Composable
 internal fun animateControlColor(
@@ -407,14 +408,12 @@ private fun LoadingContent(
     contentColor: Color,
 ) {
     val loadingLabel = stringResource(id = contentDescriptionRes)
-    CircularProgressIndicator(
+    LoadingIndicator(
         modifier =
             Modifier
                 .size(18.dp)
                 .semantics { contentDescription = loadingLabel },
-        strokeWidth = 2.dp,
         color = contentColor,
-        trackColor = contentColor.copy(alpha = TRACK_ALPHA),
     )
     Spacer(modifier = Modifier.width(6.dp))
     Text(
