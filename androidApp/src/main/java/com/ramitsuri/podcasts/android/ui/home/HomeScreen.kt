@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,13 +39,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,18 +57,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import be.digitalia.compose.htmlconverter.htmlToString
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
+import com.ramitsuri.podcasts.android.ui.components.CollapsibleHeaderLayout
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.episode
@@ -76,6 +85,7 @@ import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.model.PlayingState
 import com.ramitsuri.podcasts.model.Podcast
 import com.ramitsuri.podcasts.model.ui.HomeViewState
+import kotlin.math.roundToInt
 
 // There is 1 Subscriptions item above the list of episodes, and pagination triggers when the
 // 10th item from the end becomes visible (1 + 10 = 11).
@@ -121,57 +131,59 @@ fun HomeScreen(
     onEpisodeFavoriteClicked: (episodeId: String) -> Unit,
     onEpisodeNotFavoriteClicked: (episodeId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
     onNextPageRequested: () -> Unit,
     onYearEndReviewClicked: (Int) -> Unit,
     onRefresh: () -> Unit,
 ) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val lazyListState = rememberLazyListState()
-        LaunchedEffect(scrollToTop) {
-            if (scrollToTop) {
-                lazyListState.animateScrollToItem(0)
-                onScrolledToTop()
-            }
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val lazyListState = rememberLazyListState()
+    LaunchedEffect(scrollToTop) {
+        if (scrollToTop) {
+            lazyListState.animateScrollToItem(0)
+            scrollBehavior.state.heightOffset = 0f
+            onScrolledToTop()
         }
-        val hasEpisodes by rememberUpdatedState(state.episodes.isNotEmpty())
-        val shouldLoadMoreItems by remember {
-            derivedStateOf {
-                val lastVisibleItem = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()
-                val totalItemsCount = lazyListState.layoutInfo.totalItemsCount
-                shouldRequestNextHomePage(
-                    hasEpisodes = hasEpisodes,
-                    lastVisibleItemIndex = lastVisibleItem?.index,
-                    totalItemsCount = totalItemsCount,
-                )
-            }
+    }
+    val hasEpisodes by rememberUpdatedState(state.episodes.isNotEmpty())
+    val shouldLoadMoreItems by remember {
+        derivedStateOf {
+            val lastVisibleItem = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()
+            val totalItemsCount = lazyListState.layoutInfo.totalItemsCount
+            shouldRequestNextHomePage(
+                hasEpisodes = hasEpisodes,
+                lastVisibleItemIndex = lastVisibleItem?.index,
+                totalItemsCount = totalItemsCount,
+            )
         }
-        LaunchedEffect(shouldLoadMoreItems) {
-            if (shouldLoadMoreItems) {
-                onNextPageRequested()
-            }
+    }
+    LaunchedEffect(shouldLoadMoreItems) {
+        if (shouldLoadMoreItems) {
+            onNextPageRequested()
         }
-        val hapticFeedback = LocalHapticFeedback.current
-        HomeHeader(
-            onSettingsClicked = onSettingsClicked,
-        )
-        val bottomDockPadding = LocalBottomDockPadding.current
+    }
+    val hapticFeedback = LocalHapticFeedback.current
+    val bottomDockPadding = LocalBottomDockPadding.current
+
+    CollapsibleHeaderLayout(
+        scrollBehavior = scrollBehavior,
+        header = {
+            HomeHeader(onSettingsClicked = onSettingsClicked)
+        },
+        modifier = modifier,
+        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+    ) { topPadding ->
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding =
                     PaddingValues(
-                        top = 8.dp,
+                        top = topPadding,
                         bottom = bottomDockPadding + 16.dp,
                     ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -235,11 +247,14 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(
     onSettingsClicked: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

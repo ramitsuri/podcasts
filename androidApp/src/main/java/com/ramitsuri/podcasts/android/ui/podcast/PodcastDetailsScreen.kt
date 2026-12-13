@@ -4,9 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,10 +53,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,11 +66,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.text.isDigitsOnly
@@ -77,10 +86,10 @@ import com.ramitsuri.podcasts.android.BuildConfig
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
-import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
+import com.ramitsuri.podcasts.android.ui.components.CollapsibleHeaderLayout
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.SearchBarPill
@@ -97,6 +106,7 @@ import com.ramitsuri.podcasts.model.ui.PodcastDetailsViewState
 import com.ramitsuri.podcasts.model.ui.PodcastWithSelectableEpisodes
 import com.ramitsuri.podcasts.model.ui.SelectableEpisode
 import com.ramitsuri.podcasts.utils.LogHelper
+import kotlin.math.roundToInt
 
 // There is 1 header item above episodes, and pagination triggers when the 10th item from the end
 // becomes visible (1 + 10 = 11).
@@ -113,6 +123,7 @@ internal fun shouldRequestNextPodcastPage(
         lastVisibleItemIndex != null &&
         lastVisibleItemIndex >= totalItemsCount - NEXT_PAGE_PREFETCH_OFFSET
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PodcastDetailsScreen(
     state: PodcastDetailsViewState,
@@ -144,6 +155,7 @@ fun PodcastDetailsScreen(
     onLoadOlderEpisodesRequested: (Long) -> Unit,
     onSearchTermUpdated: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     if (BuildConfig.DEBUG) {
         LaunchedEffect(key1 = state) {
@@ -154,15 +166,21 @@ fun PodcastDetailsScreen(
             )
         }
     }
-    Column(modifier = modifier.fillMaxSize()) {
-        PodcastDetailsTopBar(onBack = onBack)
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    CollapsibleHeaderLayout(
+        scrollBehavior = scrollBehavior,
+        header = {
+            PodcastDetailsTopBar(onBack = onBack)
+        },
+        modifier = modifier,
+        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+    ) { topPadding ->
         val podcastWithEpisodes = state.podcastWithEpisodes
         if (podcastWithEpisodes != null) {
             PodcastDetails(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
+                topPadding = topPadding,
                 podcastWithEpisodes = podcastWithEpisodes,
                 state = state,
                 onSubscribeClicked = onSubscribeClicked,
@@ -197,11 +215,16 @@ fun PodcastDetailsScreen(
 }
 
 @Composable
-private fun PodcastDetailsTopBar(onBack: () -> Unit) {
+private fun PodcastDetailsTopBar(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -215,6 +238,7 @@ private fun PodcastDetailsTopBar(onBack: () -> Unit) {
 
 @Composable
 private fun PodcastDetails(
+    topPadding: Dp,
     modifier: Modifier = Modifier,
     podcastWithEpisodes: PodcastWithSelectableEpisodes,
     state: PodcastDetailsViewState,
@@ -270,7 +294,7 @@ private fun PodcastDetails(
         state = lazyListState,
         contentPadding =
             PaddingValues(
-                top = 4.dp,
+                top = topPadding + 4.dp,
                 bottom = bottomDockPadding + 16.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -779,7 +803,6 @@ private fun TitleAndImage(podcast: Podcast) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EpisodeItem(
     episode: Episode,

@@ -14,21 +14,30 @@ internal data class PlayerSheetSurfaceGeometry(
     val horizontalPadding: Dp,
     val bottomPadding: Dp,
     val topCornerRadius: Dp,
+    val bottomCornerRadius: Dp,
 )
 
 internal fun resolveBottomSheetPeekHeight(
     bottomSheetVisible: Boolean,
+    canShowBottomNav: Boolean = true,
+    isBottomBarVisible: Boolean = true,
+    navigationBarsBottomPadding: Dp = 0.dp,
     navBarFootprint: Dp,
     miniPlayerPeekHeight: Dp,
 ): Dp =
     if (bottomSheetVisible) {
-        miniPlayerPeekHeight + navBarFootprint + MiniPlayerNavGap
+        if (canShowBottomNav && isBottomBarVisible) {
+            miniPlayerPeekHeight + navBarFootprint + MiniPlayerNavGap
+        } else {
+            miniPlayerPeekHeight + navigationBarsBottomPadding + DockBottomMargin
+        }
     } else {
         0.dp
     }
 
 internal fun resolveBottomDockPadding(
     canShowBottomNav: Boolean,
+    isBottomBarVisible: Boolean = true,
     bottomSheetVisible: Boolean,
     navigationBarsBottomPadding: Dp,
     navBarFootprint: Dp,
@@ -38,11 +47,14 @@ internal fun resolveBottomDockPadding(
         bottomSheetVisible ->
             resolveBottomSheetPeekHeight(
                 bottomSheetVisible = true,
+                canShowBottomNav = canShowBottomNav,
+                isBottomBarVisible = isBottomBarVisible,
+                navigationBarsBottomPadding = navigationBarsBottomPadding,
                 navBarFootprint = navBarFootprint,
                 miniPlayerPeekHeight = miniPlayerPeekHeight,
             )
 
-        canShowBottomNav -> navBarFootprint
+        canShowBottomNav && isBottomBarVisible -> navBarFootprint
         else -> navigationBarsBottomPadding
     }
 
@@ -60,11 +72,26 @@ internal fun resolveSnackbarBottomPadding(
 internal fun resolvePlayerSheetSurfaceGeometry(
     navBarFootprint: Dp,
     expandProgress: Float,
+    isBottomBarVisible: Boolean = true,
+    navigationBarsBottomPadding: Dp = 0.dp,
 ): PlayerSheetSurfaceGeometry {
     val clampedProgress = expandProgress.coerceIn(0f, 1f)
+    val collapsedBottomPadding =
+        if (isBottomBarVisible) {
+            navBarFootprint + MiniPlayerNavGap
+        } else {
+            navigationBarsBottomPadding + DockBottomMargin
+        }
+    val collapsedBottomCornerRadius =
+        if (isBottomBarVisible) {
+            0.dp
+        } else {
+            DockCornerRadius
+        }
     return PlayerSheetSurfaceGeometry(
         horizontalPadding = lerp(DockHorizontalInset, 0.dp, clampedProgress),
-        bottomPadding = lerp(navBarFootprint + MiniPlayerNavGap, 0.dp, clampedProgress),
+        bottomPadding = lerp(collapsedBottomPadding, 0.dp, clampedProgress),
         topCornerRadius = lerp(DockCornerRadius, 0.dp, clampedProgress),
+        bottomCornerRadius = lerp(collapsedBottomCornerRadius, 0.dp, clampedProgress),
     )
 }

@@ -28,15 +28,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -52,11 +55,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,13 +70,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import com.ramitsuri.podcasts.android.R
@@ -80,6 +89,7 @@ import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
+import com.ramitsuri.podcasts.android.ui.components.CollapsibleHeaderLayout
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.episode
@@ -100,6 +110,7 @@ import kotlinx.datetime.LocalDate
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import kotlin.math.roundToInt
 import kotlin.time.Instant
 
 private const val TAB_STATE_ANIMATION_MS = 120
@@ -107,6 +118,7 @@ private val TabStateEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val SheetTopCornerRadius = 28.dp
 private val PullToRefreshThreshold = 200.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     state: LibraryViewState,
@@ -128,15 +140,30 @@ fun LibraryScreen(
     onEpisodesRearranged: (from: Int, to: Int) -> Unit,
     onEpisodesSortRequested: (QueueSort) -> Unit,
     modifier: Modifier = Modifier,
+    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
 ) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        LibraryHeader(onSettingsClicked = onSettingsClicked)
-        LibraryTabSelector(
-            selectedTab = state.selectedTab,
-            onTabSelected = onTabSelected,
-        )
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    CollapsibleHeaderLayout(
+        scrollBehavior = scrollBehavior,
+        header = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .statusBarsPadding(),
+            ) {
+                LibraryHeader(onSettingsClicked = onSettingsClicked)
+                LibraryTabSelector(
+                    selectedTab = state.selectedTab,
+                    onTabSelected = onTabSelected,
+                )
+            }
+        },
+        modifier = modifier,
+        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+    ) { topPadding ->
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape =
@@ -146,8 +173,8 @@ fun LibraryScreen(
                 ),
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                    .fillMaxSize()
+                    .padding(top = topPadding),
         ) {
             AnimatedContent(
                 targetState = state.tabState,
@@ -861,7 +888,7 @@ private fun HistoryTabContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 state.episodesByDate.forEach { (date, episodes) ->
-                    stickyHeader(key = date.toString()) {
+                    item(key = date.toString()) {
                         HistoryDateHeader(date = date)
                     }
                     items(
@@ -1025,6 +1052,7 @@ private fun LibraryEmptyState(
         modifier =
             Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

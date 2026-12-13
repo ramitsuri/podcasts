@@ -1,5 +1,6 @@
 package com.ramitsuri.podcasts.android.ui.episode
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.ClickableText
@@ -18,19 +21,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -39,7 +48,10 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.Dialog
 import be.digitalia.compose.htmlconverter.HtmlStyle
 import be.digitalia.compose.htmlconverter.htmlToAnnotatedString
@@ -47,6 +59,7 @@ import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
+import com.ramitsuri.podcasts.android.ui.components.CollapsibleHeaderLayout
 import com.ramitsuri.podcasts.android.ui.components.EpisodeControls
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.episode
@@ -73,6 +86,7 @@ internal fun formatEpisodeSubtitle(
         }
     }.joinToString(" · ")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EpisodeDetailsScreen(
     state: EpisodeDetailsViewState,
@@ -90,19 +104,26 @@ fun EpisodeDetailsScreen(
     onEpisodeFavoriteClicked: (episodeId: String) -> Unit,
     onEpisodeNotFavoriteClicked: (episodeId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var showErrorDialog by remember { mutableStateOf(false) }
     val bottomDockPadding = LocalBottomDockPadding.current
 
-    Column(modifier = modifier.fillMaxSize()) {
-        EpisodeDetailsTopBar(onBack = onBack)
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    CollapsibleHeaderLayout(
+        scrollBehavior = scrollBehavior,
+        header = {
+            EpisodeDetailsTopBar(onBack = onBack)
+        },
+        modifier = modifier,
+        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+    ) { topPadding ->
         val episode = state.episode
         if (episode != null) {
             EpisodeDetails(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
+                topPadding = topPadding,
                 episode = episode,
                 playingState = state.playingState,
                 allowSharingToNotificationJournal = state.allowSharingToNotificationJournal,
@@ -123,9 +144,8 @@ fun EpisodeDetailsScreen(
             Box(
                 modifier =
                     Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(bottom = bottomDockPadding),
+                        .fillMaxSize()
+                        .padding(top = topPadding, bottom = bottomDockPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(
@@ -150,11 +170,16 @@ fun EpisodeDetailsScreen(
 }
 
 @Composable
-private fun EpisodeDetailsTopBar(onBack: () -> Unit) {
+private fun EpisodeDetailsTopBar(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -168,6 +193,7 @@ private fun EpisodeDetailsTopBar(onBack: () -> Unit) {
 
 @Composable
 private fun EpisodeDetails(
+    topPadding: Dp,
     modifier: Modifier = Modifier,
     episode: Episode,
     playingState: PlayingState,
@@ -209,7 +235,7 @@ private fun EpisodeDetails(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 4.dp,
+                    top = topPadding + 4.dp,
                     bottom = bottomDockPadding + 16.dp,
                 ),
         verticalArrangement = Arrangement.spacedBy(16.dp),

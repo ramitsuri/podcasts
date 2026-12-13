@@ -1,6 +1,7 @@
 package com.ramitsuri.podcasts.android.ui.player
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,9 @@ import com.ramitsuri.podcasts.android.ui.components.SpeedControl
 import com.ramitsuri.podcasts.android.ui.components.SquigglySlider
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.components.intSpeedToSpeedForDisplay
+import com.ramitsuri.podcasts.android.ui.utils.DockBottomMargin
+import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
+import com.ramitsuri.podcasts.android.ui.utils.MiniPlayerNavGap
 import com.ramitsuri.podcasts.android.ui.utils.resolvePlayerSheetSurfaceGeometry
 import com.ramitsuri.podcasts.android.utils.formatHoursMinutesSeconds
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
@@ -190,6 +194,8 @@ fun PlayerScreen(
     state: PlayerViewState,
     modifier: Modifier = Modifier,
     navBarFootprint: Dp = 0.dp,
+    isBottomBarVisible: Boolean = true,
+    navigationBarsBottomPadding: Dp = 0.dp,
     showShareChooser: Boolean = false,
     onNotExpandedHeightKnown: (Int) -> Unit,
     onCollapseClicked: () -> Unit = {},
@@ -215,10 +221,25 @@ fun PlayerScreen(
     onNotFavoriteClicked: () -> Unit,
 ) {
     val clampedProgress = expandProgress.coerceIn(0f, 1f)
+    val bottomPaddingAnimated by animateDpAsState(
+        targetValue =
+            if (isBottomBarVisible) {
+                navBarFootprint + MiniPlayerNavGap
+            } else {
+                navigationBarsBottomPadding + DockBottomMargin
+            },
+        label = "miniPlayerBottomPadding",
+    )
+    val bottomCornerRadiusAnimated by animateDpAsState(
+        targetValue = if (isBottomBarVisible) 0.dp else DockCornerRadius,
+        label = "miniPlayerBottomCornerRadius",
+    )
     val surfaceGeometry =
         resolvePlayerSheetSurfaceGeometry(
             navBarFootprint = navBarFootprint,
             expandProgress = clampedProgress,
+            isBottomBarVisible = isBottomBarVisible,
+            navigationBarsBottomPadding = navigationBarsBottomPadding,
         )
     val surfaceColor =
         lerp(
@@ -233,12 +254,14 @@ fun PlayerScreen(
                 .padding(
                     start = surfaceGeometry.horizontalPadding,
                     end = surfaceGeometry.horizontalPadding,
-                    bottom = surfaceGeometry.bottomPadding,
+                    bottom = lerp(bottomPaddingAnimated, 0.dp, clampedProgress),
                 ),
         shape =
             RoundedCornerShape(
                 topStart = surfaceGeometry.topCornerRadius,
                 topEnd = surfaceGeometry.topCornerRadius,
+                bottomStart = lerp(bottomCornerRadiusAnimated, 0.dp, clampedProgress),
+                bottomEnd = lerp(bottomCornerRadiusAnimated, 0.dp, clampedProgress),
             ),
         color = surfaceColor,
         shadowElevation = lerp(SheetCollapsedShadowElevation, 0.dp, clampedProgress),

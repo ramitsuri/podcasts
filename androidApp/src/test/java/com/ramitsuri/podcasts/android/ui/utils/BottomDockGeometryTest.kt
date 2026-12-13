@@ -108,6 +108,7 @@ class BottomDockGeometryTest {
                 horizontalPadding = 16.dp,
                 bottomPadding = 106.dp,
                 topCornerRadius = 28.dp,
+                bottomCornerRadius = 0.dp,
             ),
             resolvePlayerSheetSurfaceGeometry(navBarFootprint = 104.dp, expandProgress = 0f),
         )
@@ -116,6 +117,7 @@ class BottomDockGeometryTest {
                 horizontalPadding = 8.dp,
                 bottomPadding = 53.dp,
                 topCornerRadius = 14.dp,
+                bottomCornerRadius = 0.dp,
             ),
             resolvePlayerSheetSurfaceGeometry(navBarFootprint = 104.dp, expandProgress = 0.5f),
         )
@@ -124,6 +126,7 @@ class BottomDockGeometryTest {
                 horizontalPadding = 0.dp,
                 bottomPadding = 0.dp,
                 topCornerRadius = 0.dp,
+                bottomCornerRadius = 0.dp,
             ),
             resolvePlayerSheetSurfaceGeometry(navBarFootprint = 104.dp, expandProgress = 1f),
         )
@@ -132,8 +135,27 @@ class BottomDockGeometryTest {
                 horizontalPadding = 16.dp,
                 bottomPadding = 106.dp,
                 topCornerRadius = 28.dp,
+                bottomCornerRadius = 0.dp,
             ),
             resolvePlayerSheetSurfaceGeometry(navBarFootprint = 104.dp, expandProgress = -0.2f),
+        )
+    }
+
+    @Test
+    fun `resolvePlayerSheetSurfaceGeometry uses rounded bottom corners when bottom bar is hidden`() {
+        assertEquals(
+            PlayerSheetSurfaceGeometry(
+                horizontalPadding = 16.dp,
+                bottomPadding = 32.dp, // navigationBarsBottomPadding (24.dp) + DockBottomMargin (8.dp)
+                topCornerRadius = 28.dp,
+                bottomCornerRadius = 28.dp,
+            ),
+            resolvePlayerSheetSurfaceGeometry(
+                navBarFootprint = 104.dp,
+                expandProgress = 0f,
+                isBottomBarVisible = false,
+                navigationBarsBottomPadding = 24.dp,
+            ),
         )
     }
 }

@@ -189,6 +189,11 @@ fun NavGraph(
         }
     }
 
+    var isBottomBarVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(navigator.currentDestination) {
+        isBottomBarVisible = true
+    }
+
     var navBarFootprintPx by remember { mutableIntStateOf(0) }
     var miniPlayerPeekHeightPx by remember { mutableIntStateOf(0) }
     val effectiveNavBarFootprintDp =
@@ -203,12 +208,16 @@ fun NavGraph(
     bottomSheetPeekHeight =
         resolveBottomSheetPeekHeight(
             bottomSheetVisible = bottomSheetVisible,
+            canShowBottomNav = canShowBottomNav,
+            isBottomBarVisible = isBottomBarVisible,
+            navigationBarsBottomPadding = navigationBarsBottomPadding,
             navBarFootprint = effectiveNavBarFootprintDp,
             miniPlayerPeekHeight = miniPlayerPeekHeightDp,
         )
     val dockBottomPadding =
         resolveBottomDockPadding(
             canShowBottomNav = canShowBottomNav,
+            isBottomBarVisible = isBottomBarVisible,
             bottomSheetVisible = bottomSheetVisible,
             navigationBarsBottomPadding = navigationBarsBottomPadding,
             navBarFootprint = effectiveNavBarFootprintDp,
@@ -222,7 +231,7 @@ fun NavGraph(
                 .fillMaxSize(),
         bottomBar = {
             AnimatedVisibility(
-                visible = canShowBottomNav,
+                visible = canShowBottomNav && isBottomBarVisible,
                 enter = slideInVertically { navBarFootprintPx },
                 exit = slideOutVertically { navBarFootprintPx },
             ) {
@@ -298,6 +307,9 @@ fun NavGraph(
                         state = state,
                         scrollToTop = scrollToTop,
                         onScrolledToTop = { scrollToTop = false },
+                        onBottomBarVisibilityChanged = { visible ->
+                            isBottomBarVisible = visible
+                        },
                         onSettingsClicked = {
                             navigator.navigate(Settings)
                         },
@@ -336,7 +348,7 @@ fun NavGraph(
                         onRefresh = viewModel::onRefresh,
                         modifier =
                             Modifier
-                                .screen(),
+                                .background(MaterialTheme.colorScheme.background),
                     )
                 }
 
@@ -348,6 +360,9 @@ fun NavGraph(
 
                     ExploreScreen(
                         state = state,
+                        onBottomBarVisibilityChanged = { visible ->
+                            isBottomBarVisible = visible
+                        },
                         onSettingsClicked = { navigator.navigate(Settings) },
                         onPodcastClicked = { podcastId ->
                             navigator.navigate(
@@ -360,7 +375,7 @@ fun NavGraph(
                         onRefresh = viewModel::onRefresh,
                         modifier =
                             Modifier
-                                .screen(),
+                                .background(MaterialTheme.colorScheme.background),
                     )
                 }
 
@@ -381,6 +396,9 @@ fun NavGraph(
 
                     LibraryScreen(
                         state = state,
+                        onBottomBarVisibilityChanged = { visible ->
+                            isBottomBarVisible = visible
+                        },
                         onSettingsClicked = { navigator.navigate(Settings) },
                         onTabSelected = viewModel::onTabSelected,
                         onPodcastClicked = { podcastId ->
@@ -408,7 +426,7 @@ fun NavGraph(
                         onEpisodesSortRequested = viewModel::onEpisodesSortRequested,
                         modifier =
                             Modifier
-                                .screen(),
+                                .background(MaterialTheme.colorScheme.background),
                     )
                 }
 
@@ -460,6 +478,9 @@ fun NavGraph(
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     EpisodeDetailsScreen(
                         state = state,
+                        onBottomBarVisibilityChanged = { visible ->
+                            isBottomBarVisible = visible
+                        },
                         onBack = { navigator.goBack() },
                         onPodcastNameClicked = { podcastId ->
                             navigator.navigate(
@@ -479,7 +500,7 @@ fun NavGraph(
                         onEpisodeNotFavoriteClicked = viewModel::onEpisodeMarkNotFavorite,
                         modifier =
                             Modifier
-                                .screen(),
+                                .background(MaterialTheme.colorScheme.background),
                     )
                 }
 
@@ -492,6 +513,9 @@ fun NavGraph(
 
                     PodcastDetailsScreen(
                         state = state,
+                        onBottomBarVisibilityChanged = { visible ->
+                            isBottomBarVisible = visible
+                        },
                         onBack = { navigator.goBack() },
                         onSubscribeClicked = viewModel::onSubscribeClicked,
                         onUnsubscribeClicked = viewModel::onUnsubscribeClicked,
@@ -525,7 +549,7 @@ fun NavGraph(
                         onSearchTermUpdated = viewModel::onSearchTermUpdated,
                         modifier =
                             Modifier
-                                .screen(),
+                                .background(MaterialTheme.colorScheme.background),
                     )
                 }
 
@@ -647,6 +671,8 @@ fun NavGraph(
                                 expandProgress = sheetExpandProgress,
                                 state = playerState,
                                 navBarFootprint = effectiveNavBarFootprintDp,
+                                isBottomBarVisible = isBottomBarVisible,
+                                navigationBarsBottomPadding = navigationBarsBottomPadding,
                                 showShareChooser = showPlayerShareChooser,
                                 onNotExpandedHeightKnown = {
                                     miniPlayerPeekHeightPx = it

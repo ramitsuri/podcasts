@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,25 +37,33 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ramitsuri.podcasts.android.R
 import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.CircularIconButton
+import com.ramitsuri.podcasts.android.ui.components.CollapsibleHeaderLayout
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.SearchBarPill
 import com.ramitsuri.podcasts.android.ui.components.StatusPlaceholder
@@ -61,6 +71,7 @@ import com.ramitsuri.podcasts.android.ui.components.trendingPodcast
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.model.TrendingPodcast
 import com.ramitsuri.podcasts.model.ui.ExploreViewState
+import kotlin.math.roundToInt
 
 private val PodcastTileWidth = 124.dp
 
@@ -80,6 +91,7 @@ internal fun filterSelectorItems(
 fun ExploreScreen(
     state: ExploreViewState,
     modifier: Modifier = Modifier,
+    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
     onSearchClicked: () -> Unit,
     onSettingsClicked: () -> Unit,
     onPodcastClicked: (Long) -> Unit,
@@ -87,21 +99,35 @@ fun ExploreScreen(
     onCategoryClicked: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ExploreHeader(onSettingsClicked = onSettingsClicked)
-        SearchBarPill(
-            placeholder = stringResource(id = R.string.search_podcasts),
-            onClick = onSearchClicked,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
+    CollapsibleHeaderLayout(
+        scrollBehavior = scrollBehavior,
+        header = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .statusBarsPadding(),
+            ) {
+                ExploreHeader(onSettingsClicked = onSettingsClicked)
+                SearchBarPill(
+                    placeholder = stringResource(id = R.string.search_podcasts),
+                    onClick = onSearchClicked,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        },
+        modifier = modifier,
+        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+    ) { topPadding ->
         ExploreContent(
             state = state,
+            topPadding = topPadding,
             onPodcastClicked = onPodcastClicked,
             onLanguageClicked = onLanguageClicked,
             onCategoryClicked = onCategoryClicked,
@@ -137,6 +163,7 @@ private fun ExploreHeader(onSettingsClicked: () -> Unit) {
 @Composable
 private fun ExploreContent(
     state: ExploreViewState,
+    topPadding: Dp,
     onPodcastClicked: (Long) -> Unit,
     onLanguageClicked: (String) -> Unit,
     onCategoryClicked: (String) -> Unit,
@@ -151,19 +178,26 @@ private fun ExploreContent(
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TrendingPodcastsHeader(
+        if (state.podcastsByCategory.isEmpty()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = topPadding),
+            ) {
+                TrendingPodcastsHeader(
+                    onShowLanguageCategoriesSelector = { showLanguageCategoriesSelector = true },
+                )
+                EmptyItem(modifier = Modifier.weight(1f))
+            }
+        } else {
+            TrendingPodcasts(
+                modifier = Modifier.fillMaxSize(),
+                topPadding = topPadding,
+                podcastsByCategory = state.podcastsByCategory,
+                onPodcastClicked = onPodcastClicked,
                 onShowLanguageCategoriesSelector = { showLanguageCategoriesSelector = true },
             )
-            if (state.podcastsByCategory.isEmpty()) {
-                EmptyItem(modifier = Modifier.weight(1f))
-            } else {
-                TrendingPodcasts(
-                    modifier = Modifier.weight(1f),
-                    podcastsByCategory = state.podcastsByCategory,
-                    onPodcastClicked = onPodcastClicked,
-                )
-            }
         }
     }
     LanguageCategoriesSelector(
@@ -200,14 +234,21 @@ private fun ExploreContent(
 @Composable
 private fun TrendingPodcasts(
     modifier: Modifier = Modifier,
+    topPadding: Dp,
     podcastsByCategory: Map<String, List<TrendingPodcast>>,
     onPodcastClicked: (Long) -> Unit,
+    onShowLanguageCategoriesSelector: () -> Unit,
 ) {
     val bottomDockPadding = LocalBottomDockPadding.current
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = bottomDockPadding + 16.dp),
+        contentPadding = PaddingValues(top = topPadding, bottom = bottomDockPadding + 16.dp),
     ) {
+        item(key = "trending_header") {
+            TrendingPodcastsHeader(
+                onShowLanguageCategoriesSelector = onShowLanguageCategoriesSelector,
+            )
+        }
         podcastsByCategory
             .forEach { (category, podcasts) ->
                 stickyHeader(key = "header_$category") {
