@@ -3,10 +3,14 @@
 package com.ramitsuri.podcasts.android.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -199,7 +203,6 @@ fun PlayStateButton(
     val contentColor = animateControlColor(targetContentColor, label = "playPillContentColor")
 
     val progressFillColor = MaterialTheme.colorScheme.primary.copy(alpha = IN_PROGRESS_FILL_ALPHA)
-    val inProgressFraction = (pillState as? PlayPillState.InProgress)?.progress ?: 0f
 
     Surface(
         shape = CircleShape,
@@ -214,64 +217,82 @@ fun PlayStateButton(
                     onClick = onClick,
                 ),
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .animateContentSize()
-                    .drawBehind {
-                        if (inProgressFraction > 0f) {
-                            drawRect(
-                                color = progressFillColor,
-                                size = Size(width = size.width * inProgressFraction, height = size.height),
-                            )
+        AnimatedContent(
+            targetState = pillState,
+            transitionSpec = {
+                (
+                    fadeIn(animationSpec = tween(STATE_CHANGE_DURATION_MS, easing = StateChangeEasing)) togetherWith
+                        fadeOut(animationSpec = tween(STATE_CHANGE_DURATION_MS, easing = StateChangeEasing))
+                ).using(
+                    SizeTransform(
+                        clip = false,
+                        sizeAnimationSpec = { _, _ ->
+                            tween(STATE_CHANGE_DURATION_MS, easing = StateChangeEasing)
+                        },
+                    )
+                )
+            },
+            label = "PlayPillContentAnimation",
+        ) { state ->
+            val inProgressFraction = (state as? PlayPillState.InProgress)?.progress ?: 0f
+            Row(
+                modifier =
+                    Modifier
+                        .drawBehind {
+                            if (inProgressFraction > 0f) {
+                                drawRect(
+                                    color = progressFillColor,
+                                    size = Size(width = size.width * inProgressFraction, height = size.height),
+                                )
+                            }
                         }
+                        .height(36.dp)
+                        .padding(horizontal = if (state.hasLabel) 16.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                when (state) {
+                    is PlayPillState.Playing -> {
+                        PlayingContent(
+                            labelRes = state.labelRes,
+                            contentDescriptionRes = state.contentDescriptionRes,
+                            contentColor = contentColor,
+                        )
                     }
-                    .height(36.dp)
-                    .padding(horizontal = if (pillState.hasLabel) 16.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            when (pillState) {
-                is PlayPillState.Playing -> {
-                    PlayingContent(
-                        labelRes = pillState.labelRes,
-                        contentDescriptionRes = pillState.contentDescriptionRes,
-                        contentColor = contentColor,
-                    )
-                }
 
-                is PlayPillState.Loading -> {
-                    LoadingContent(
-                        labelRes = pillState.labelRes,
-                        contentDescriptionRes = pillState.contentDescriptionRes,
-                        contentColor = contentColor,
-                    )
-                }
+                    is PlayPillState.Loading -> {
+                        LoadingContent(
+                            labelRes = state.labelRes,
+                            contentDescriptionRes = state.contentDescriptionRes,
+                            contentColor = contentColor,
+                        )
+                    }
 
-                is PlayPillState.Completed -> {
-                    CompletedContent(
-                        labelRes = pillState.labelRes,
-                        contentDescriptionRes = pillState.contentDescriptionRes,
-                        contentColor = contentColor,
-                    )
-                }
+                    is PlayPillState.Completed -> {
+                        CompletedContent(
+                            labelRes = state.labelRes,
+                            contentDescriptionRes = state.contentDescriptionRes,
+                            contentColor = contentColor,
+                        )
+                    }
 
-                is PlayPillState.InProgress -> {
-                    DurationPlayContent(
-                        minutes = pillState.remainingMinutes,
-                        suffix = stringResource(id = R.string.play_state_button_left),
-                        contentDescriptionRes = pillState.contentDescriptionRes,
-                        contentColor = contentColor,
-                    )
-                }
+                    is PlayPillState.InProgress -> {
+                        DurationPlayContent(
+                            minutes = state.remainingMinutes,
+                            suffix = stringResource(id = R.string.play_state_button_left),
+                            contentDescriptionRes = state.contentDescriptionRes,
+                            contentColor = contentColor,
+                        )
+                    }
 
-                is PlayPillState.Unplayed -> {
-                    DurationPlayContent(
-                        minutes = pillState.totalMinutes,
-                        suffix = "",
-                        contentDescriptionRes = pillState.contentDescriptionRes,
-                        contentColor = contentColor,
-                    )
+                    is PlayPillState.Unplayed -> {
+                        DurationPlayContent(
+                            minutes = state.totalMinutes,
+                            suffix = "",
+                            contentDescriptionRes = state.contentDescriptionRes,
+                            contentColor = contentColor,
+                        )
+                    }
                 }
             }
         }
