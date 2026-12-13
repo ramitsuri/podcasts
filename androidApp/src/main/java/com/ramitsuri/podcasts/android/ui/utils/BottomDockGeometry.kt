@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 
 internal val DockHorizontalInset = 16.dp
-internal val DockBottomMargin = 8.dp
+internal val DockBottomMargin = 2.dp
 internal val MiniPlayerNavGap = 2.dp
 internal val DockCornerRadius = 28.dp
 internal val SnackbarGapAboveDock = 8.dp

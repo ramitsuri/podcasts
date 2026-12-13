@@ -146,7 +146,7 @@ class BottomDockGeometryTest {
         assertEquals(
             PlayerSheetSurfaceGeometry(
                 horizontalPadding = 16.dp,
-                bottomPadding = 32.dp, // navigationBarsBottomPadding (24.dp) + DockBottomMargin (8.dp)
+                bottomPadding = 26.dp, // navigationBarsBottomPadding (24.dp) + DockBottomMargin (2.dp)
                 topCornerRadius = 28.dp,
                 bottomCornerRadius = 28.dp,
             ),
