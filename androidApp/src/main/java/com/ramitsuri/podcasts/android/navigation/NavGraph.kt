@@ -661,11 +661,11 @@ fun NavGraph(
                 }
                 BottomSheet(
                     state = bottomSheetState,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     if (bottomSheetVisible) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                         ) {
                             PlayerScreen(
                                 expandProgress = sheetExpandProgress,
@@ -673,6 +673,7 @@ fun NavGraph(
                                 navBarFootprint = effectiveNavBarFootprintDp,
                                 isBottomBarVisible = isBottomBarVisible,
                                 navigationBarsBottomPadding = navigationBarsBottomPadding,
+                                miniPlayerPeekHeight = miniPlayerPeekHeightDp,
                                 showShareChooser = showPlayerShareChooser,
                                 onNotExpandedHeightKnown = {
                                     miniPlayerPeekHeightPx = it

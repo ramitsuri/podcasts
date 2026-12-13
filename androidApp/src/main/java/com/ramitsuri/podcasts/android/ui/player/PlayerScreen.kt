@@ -3,11 +3,11 @@
 package com.ramitsuri.podcasts.android.ui.player
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,9 +84,6 @@ import com.ramitsuri.podcasts.android.ui.components.SpeedControl
 import com.ramitsuri.podcasts.android.ui.components.SquigglySlider
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.components.intSpeedToSpeedForDisplay
-import com.ramitsuri.podcasts.android.ui.utils.DockBottomMargin
-import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
-import com.ramitsuri.podcasts.android.ui.utils.MiniPlayerNavGap
 import com.ramitsuri.podcasts.android.ui.utils.resolvePlayerSheetSurfaceGeometry
 import com.ramitsuri.podcasts.android.utils.formatHoursMinutesSeconds
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
@@ -198,6 +195,7 @@ fun PlayerScreen(
     navBarFootprint: Dp = 0.dp,
     isBottomBarVisible: Boolean = true,
     navigationBarsBottomPadding: Dp = 0.dp,
+    miniPlayerPeekHeight: Dp = 0.dp,
     showShareChooser: Boolean = false,
     onNotExpandedHeightKnown: (Int) -> Unit,
     onCollapseClicked: () -> Unit = {},
@@ -223,19 +221,6 @@ fun PlayerScreen(
     onNotFavoriteClicked: () -> Unit,
 ) {
     val clampedProgress = expandProgress.coerceIn(0f, 1f)
-    val bottomPaddingAnimated by animateDpAsState(
-        targetValue =
-            if (isBottomBarVisible) {
-                navBarFootprint + MiniPlayerNavGap
-            } else {
-                navigationBarsBottomPadding + DockBottomMargin
-            },
-        label = "miniPlayerBottomPadding",
-    )
-    val bottomCornerRadiusAnimated by animateDpAsState(
-        targetValue = if (isBottomBarVisible) 0.dp else DockCornerRadius,
-        label = "miniPlayerBottomCornerRadius",
-    )
     val surfaceGeometry =
         resolvePlayerSheetSurfaceGeometry(
             navBarFootprint = navBarFootprint,
@@ -249,55 +234,63 @@ fun PlayerScreen(
             MaterialTheme.colorScheme.surfaceContainerLow,
             clampedProgress,
         )
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(
-                    start = surfaceGeometry.horizontalPadding,
-                    end = surfaceGeometry.horizontalPadding,
-                    bottom = lerp(bottomPaddingAnimated, 0.dp, clampedProgress),
-                ),
-        shape =
-            RoundedCornerShape(
-                topStart = surfaceGeometry.topCornerRadius,
-                topEnd = surfaceGeometry.topCornerRadius,
-                bottomStart = lerp(bottomCornerRadiusAnimated, 0.dp, clampedProgress),
-                bottomEnd = lerp(bottomCornerRadiusAnimated, 0.dp, clampedProgress),
-            ),
-        color = surfaceColor,
-        shadowElevation = lerp(SheetCollapsedShadowElevation, 0.dp, clampedProgress),
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            if (state.hasEverBeenPlayed) {
-                PlayerScreenNotExpanded(
+        val miniPlayerHeightDp = if (miniPlayerPeekHeight > 0.dp) miniPlayerPeekHeight else 72.dp
+        val backgroundCardHeight = lerp(miniPlayerHeightDp, maxHeight, clampedProgress)
+
+        Surface(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(backgroundCardHeight)
+                    .padding(
+                        start = surfaceGeometry.horizontalPadding,
+                        end = surfaceGeometry.horizontalPadding,
+                    ),
+            shape =
+                RoundedCornerShape(
+                    topStart = surfaceGeometry.topCornerRadius,
+                    topEnd = surfaceGeometry.topCornerRadius,
+                    bottomStart = surfaceGeometry.bottomCornerRadius,
+                    bottomEnd = surfaceGeometry.bottomCornerRadius,
+                ),
+            color = surfaceColor,
+            shadowElevation = lerp(SheetCollapsedShadowElevation, 0.dp, clampedProgress),
+        ) {}
+
+        if (state.hasEverBeenPlayed) {
+            PlayerScreenNotExpanded(
+                modifier =
+                    Modifier
+                        .padding(
+                            start = surfaceGeometry.horizontalPadding,
+                            end = surfaceGeometry.horizontalPadding,
+                        )
+                        .onGloballyPositioned {
+                            onNotExpandedHeightKnown(it.size.height)
+                        }
+                        .alpha(1f - clampedProgress),
+                clickable = clampedProgress == 0f,
+                episodeTitle = state.episodeTitle,
+                podcastName = state.podcastName,
+                remainingDuration = state.remainingDuration,
+                episodeArtwork = state.episodeArtworkUrl,
+                playingState = state.playingState,
+                playProgress = state.progress,
+                onPlayClicked = onPlayClicked,
+                onPauseClicked = onPauseClicked,
+                onClicked = onNotExpandedPlayerClicked,
+            )
+            if (clampedProgress > 0f) {
+                PlayerScreenExpanded(
                     modifier =
                         Modifier
-                            .onGloballyPositioned {
-                                onNotExpandedHeightKnown(it.size.height)
-                            }
-                            .alpha(1f - clampedProgress),
-                    clickable = clampedProgress == 0f,
-                    episodeTitle = state.episodeTitle,
-                    podcastName = state.podcastName,
-                    remainingDuration = state.remainingDuration,
-                    episodeArtwork = state.episodeArtworkUrl,
-                    playingState = state.playingState,
-                    playProgress = state.progress,
-                    onPlayClicked = onPlayClicked,
-                    onPauseClicked = onPauseClicked,
-                    onClicked = onNotExpandedPlayerClicked,
-                )
-                if (clampedProgress > 0f) {
-                    PlayerScreenExpanded(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .statusBarsPadding()
-                                .displayCutoutPadding()
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .displayCutoutPadding()
                                 .navigationBarsPadding()
                                 .padding(horizontal = 24.dp, vertical = 16.dp)
                                 .alpha(clampedProgress),
@@ -343,7 +336,6 @@ fun PlayerScreen(
             }
         }
     }
-}
 
 @Composable
 private fun PlayerScreenExpanded(
