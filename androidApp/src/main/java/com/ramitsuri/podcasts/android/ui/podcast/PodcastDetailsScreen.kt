@@ -151,7 +151,7 @@ fun PodcastDetailsScreen(
     onLoadOlderEpisodesRequested: (Long) -> Unit,
     onSearchTermUpdated: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
+    onBottomBarOffsetFractionChanged: (Float) -> Unit = {},
 ) {
     if (BuildConfig.DEBUG) {
         LaunchedEffect(key1 = state) {
@@ -170,7 +170,7 @@ fun PodcastDetailsScreen(
             PodcastDetailsTopBar(onBack = onBack)
         },
         modifier = modifier,
-        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+        onBottomBarOffsetFractionChanged = onBottomBarOffsetFractionChanged,
     ) { topPadding ->
         val podcastWithEpisodes = state.podcastWithEpisodes
         if (podcastWithEpisodes != null) {

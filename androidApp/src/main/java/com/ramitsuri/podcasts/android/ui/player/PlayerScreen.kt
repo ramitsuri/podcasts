@@ -77,9 +77,6 @@ import com.ramitsuri.podcasts.android.ui.PreviewTheme
 import com.ramitsuri.podcasts.android.ui.ThemePreview
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialog
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetDialogMenuItem
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import com.ramitsuri.podcasts.android.ui.components.BottomSheetMenu
 import com.ramitsuri.podcasts.android.ui.components.Image
 import com.ramitsuri.podcasts.android.ui.components.SleepTimerControl
@@ -87,7 +84,6 @@ import com.ramitsuri.podcasts.android.ui.components.SpeedControl
 import com.ramitsuri.podcasts.android.ui.components.SquigglySlider
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.components.intSpeedToSpeedForDisplay
-import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
 import com.ramitsuri.podcasts.android.ui.utils.DockSeamEdge
 import com.ramitsuri.podcasts.android.ui.utils.clipDockShadowAtSeam
 import com.ramitsuri.podcasts.android.ui.utils.dockShadow
@@ -199,7 +195,7 @@ fun PlayerScreen(
     state: PlayerViewState,
     modifier: Modifier = Modifier,
     navBarFootprint: Dp = 0.dp,
-    isBottomBarVisible: Boolean = true,
+    bottomBarOffsetFraction: Float = 0f,
     navigationBarsBottomPadding: Dp = 0.dp,
     miniPlayerPeekHeight: Dp = 0.dp,
     showShareChooser: Boolean = false,
@@ -227,18 +223,12 @@ fun PlayerScreen(
     onNotFavoriteClicked: () -> Unit,
 ) {
     val clampedProgress = expandProgress.coerceIn(0f, 1f)
-    val animatedCollapsedBottomCornerRadius by animateDpAsState(
-        targetValue = if (isBottomBarVisible) 0.dp else DockCornerRadius,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "miniPlayerBottomCornerRadius",
-    )
     val surfaceGeometry =
         resolvePlayerSheetSurfaceGeometry(
             navBarFootprint = navBarFootprint,
             expandProgress = clampedProgress,
-            isBottomBarVisible = isBottomBarVisible,
+            bottomBarOffsetFraction = bottomBarOffsetFraction,
             navigationBarsBottomPadding = navigationBarsBottomPadding,
-            collapsedBottomCornerRadius = animatedCollapsedBottomCornerRadius,
         )
     val surfaceColor =
         lerp(
@@ -252,7 +242,7 @@ fun PlayerScreen(
     ) {
         val miniPlayerHeightDp = if (miniPlayerPeekHeight > 0.dp) miniPlayerPeekHeight else 72.dp
         val backgroundCardHeight = lerp(miniPlayerHeightDp, maxHeight, clampedProgress)
-        val attachedToNavBar = isBottomBarVisible && navBarFootprint > 0.dp
+        val dockGap = navBarFootprint * bottomBarOffsetFraction
 
         val miniPlayerShape =
             RoundedCornerShape(
@@ -270,7 +260,7 @@ fun PlayerScreen(
                         start = surfaceGeometry.horizontalPadding,
                         end = surfaceGeometry.horizontalPadding,
                     )
-                    .clipDockShadowAtSeam(edge = DockSeamEdge.Bottom, enabled = attachedToNavBar)
+                    .clipDockShadowAtSeam(edge = DockSeamEdge.Bottom, gap = dockGap)
                     .dockShadow(shape = miniPlayerShape, alpha = 1f - clampedProgress),
             shape = miniPlayerShape,
             color = surfaceColor,

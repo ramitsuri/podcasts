@@ -107,7 +107,7 @@ fun EpisodeDetailsScreen(
     onEpisodeFavoriteClicked: (episodeId: String) -> Unit,
     onEpisodeNotFavoriteClicked: (episodeId: String) -> Unit,
     modifier: Modifier = Modifier,
-    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
+    onBottomBarOffsetFractionChanged: (Float) -> Unit = {},
 ) {
     var showErrorDialog by remember { mutableStateOf(false) }
     val bottomDockPadding = LocalBottomDockPadding.current
@@ -120,7 +120,7 @@ fun EpisodeDetailsScreen(
             EpisodeDetailsTopBar(onBack = onBack)
         },
         modifier = modifier,
-        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+        onBottomBarOffsetFractionChanged = onBottomBarOffsetFractionChanged,
     ) { topPadding ->
         val episode = state.episode
         if (episode != null) {

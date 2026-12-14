@@ -131,7 +131,7 @@ fun LibraryScreen(
     onEpisodesRearranged: (from: Int, to: Int) -> Unit,
     onEpisodesSortRequested: (QueueSort) -> Unit,
     modifier: Modifier = Modifier,
-    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
+    onBottomBarOffsetFractionChanged: (Float) -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
@@ -153,7 +153,7 @@ fun LibraryScreen(
             }
         },
         modifier = modifier,
-        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+        onBottomBarOffsetFractionChanged = onBottomBarOffsetFractionChanged,
     ) { topPadding ->
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,

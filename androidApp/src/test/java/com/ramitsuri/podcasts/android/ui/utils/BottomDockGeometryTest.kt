@@ -34,7 +34,7 @@ class BottomDockGeometryTest {
         )
 
         assertEquals(
-            178.dp,
+            176.dp,
             resolveBottomDockPadding(
                 canShowBottomNav = true,
                 bottomSheetVisible = true,
@@ -46,7 +46,7 @@ class BottomDockGeometryTest {
     }
 
     @Test
-    fun `resolveBottomSheetPeekHeight includes navBarFootprint and 2dp gap only when visible`() {
+    fun `resolveBottomSheetPeekHeight includes navBarFootprint when visible`() {
         assertEquals(
             0.dp,
             resolveBottomSheetPeekHeight(
@@ -56,7 +56,7 @@ class BottomDockGeometryTest {
             ),
         )
         assertEquals(
-            178.dp,
+            176.dp,
             resolveBottomSheetPeekHeight(
                 bottomSheetVisible = true,
                 navBarFootprint = 104.dp,
@@ -68,17 +68,17 @@ class BottomDockGeometryTest {
     @Test
     fun `resolveSnackbarBottomPadding adds 8dp when collapsed and interpolates to nav bars when expanded`() {
         assertEquals(
-            186.dp,
+            184.dp,
             resolveSnackbarBottomPadding(
-                dockBottomPadding = 178.dp,
+                dockBottomPadding = 176.dp,
                 expandedNavigationBarsBottomPadding = 24.dp,
                 sheetExpandProgress = 0f,
             ),
         )
         assertEquals(
-            105.dp,
+            104.dp,
             resolveSnackbarBottomPadding(
-                dockBottomPadding = 178.dp,
+                dockBottomPadding = 176.dp,
                 expandedNavigationBarsBottomPadding = 24.dp,
                 sheetExpandProgress = 0.5f,
             ),
@@ -86,7 +86,7 @@ class BottomDockGeometryTest {
         assertEquals(
             24.dp,
             resolveSnackbarBottomPadding(
-                dockBottomPadding = 178.dp,
+                dockBottomPadding = 176.dp,
                 expandedNavigationBarsBottomPadding = 24.dp,
                 sheetExpandProgress = 1f,
             ),
@@ -94,7 +94,7 @@ class BottomDockGeometryTest {
         assertEquals(
             24.dp,
             resolveSnackbarBottomPadding(
-                dockBottomPadding = 178.dp,
+                dockBottomPadding = 176.dp,
                 expandedNavigationBarsBottomPadding = 24.dp,
                 sheetExpandProgress = 1.5f,
             ),
@@ -106,7 +106,7 @@ class BottomDockGeometryTest {
         assertEquals(
             PlayerSheetSurfaceGeometry(
                 horizontalPadding = 16.dp,
-                bottomPadding = 106.dp,
+                bottomPadding = 104.dp,
                 topCornerRadius = 28.dp,
                 bottomCornerRadius = 0.dp,
             ),
@@ -115,7 +115,7 @@ class BottomDockGeometryTest {
         assertEquals(
             PlayerSheetSurfaceGeometry(
                 horizontalPadding = 8.dp,
-                bottomPadding = 53.dp,
+                bottomPadding = 52.dp,
                 topCornerRadius = 14.dp,
                 bottomCornerRadius = 0.dp,
             ),
@@ -133,7 +133,7 @@ class BottomDockGeometryTest {
         assertEquals(
             PlayerSheetSurfaceGeometry(
                 horizontalPadding = 16.dp,
-                bottomPadding = 106.dp,
+                bottomPadding = 104.dp,
                 topCornerRadius = 28.dp,
                 bottomCornerRadius = 0.dp,
             ),
@@ -153,7 +153,7 @@ class BottomDockGeometryTest {
             resolvePlayerSheetSurfaceGeometry(
                 navBarFootprint = 104.dp,
                 expandProgress = 0f,
-                isBottomBarVisible = false,
+                bottomBarOffsetFraction = 1f,
                 navigationBarsBottomPadding = 24.dp,
             ),
         )

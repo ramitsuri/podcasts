@@ -84,7 +84,7 @@ internal fun filterSelectorItems(
 fun ExploreScreen(
     state: ExploreViewState,
     modifier: Modifier = Modifier,
-    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
+    onBottomBarOffsetFractionChanged: (Float) -> Unit = {},
     onSearchClicked: () -> Unit,
     onSettingsClicked: () -> Unit,
     onPodcastClicked: (Long) -> Unit,
@@ -116,7 +116,7 @@ fun ExploreScreen(
             }
         },
         modifier = modifier,
-        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+        onBottomBarOffsetFractionChanged = onBottomBarOffsetFractionChanged,
     ) { topPadding ->
         ExploreContent(
             state = state,

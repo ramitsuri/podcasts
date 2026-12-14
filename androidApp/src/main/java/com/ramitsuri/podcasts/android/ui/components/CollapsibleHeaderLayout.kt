@@ -23,13 +23,12 @@ fun CollapsibleHeaderLayout(
     scrollBehavior: TopAppBarScrollBehavior,
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
+    onBottomBarOffsetFractionChanged: (Float) -> Unit = {},
     content: @Composable (topPadding: Dp) -> Unit,
 ) {
     val collapsedFraction = scrollBehavior.state.collapsedFraction
-    val isBottomBarVisible = collapsedFraction < 0.5f
-    LaunchedEffect(isBottomBarVisible) {
-        onBottomBarVisibilityChanged(isBottomBarVisible)
+    LaunchedEffect(collapsedFraction) {
+        onBottomBarOffsetFractionChanged(collapsedFraction)
     }
 
     val density = LocalDensity.current

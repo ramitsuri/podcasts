@@ -125,7 +125,7 @@ fun HomeScreen(
     onEpisodeFavoriteClicked: (episodeId: String) -> Unit,
     onEpisodeNotFavoriteClicked: (episodeId: String) -> Unit,
     modifier: Modifier = Modifier,
-    onBottomBarVisibilityChanged: (Boolean) -> Unit = {},
+    onBottomBarOffsetFractionChanged: (Float) -> Unit = {},
     onNextPageRequested: () -> Unit,
     onYearEndReviewClicked: (Int) -> Unit,
     onRefresh: () -> Unit,
@@ -166,7 +166,7 @@ fun HomeScreen(
             HomeHeader(onSettingsClicked = onSettingsClicked)
         },
         modifier = modifier,
-        onBottomBarVisibilityChanged = onBottomBarVisibilityChanged,
+        onBottomBarOffsetFractionChanged = onBottomBarOffsetFractionChanged,
     ) { topPadding ->
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,

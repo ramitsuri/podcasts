@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -53,8 +54,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -201,9 +204,9 @@ fun NavGraph(
         }
     }
 
-    var isBottomBarVisible by remember { mutableStateOf(true) }
+    var bottomBarOffsetFraction by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(navigator.currentDestination) {
-        isBottomBarVisible = true
+        bottomBarOffsetFraction = 0f
     }
 
     var navBarFootprintPx by remember { mutableIntStateOf(0) }
@@ -221,7 +224,7 @@ fun NavGraph(
         resolveBottomSheetPeekHeight(
             bottomSheetVisible = bottomSheetVisible,
             canShowBottomNav = canShowBottomNav,
-            isBottomBarVisible = isBottomBarVisible,
+            bottomBarOffsetFraction = bottomBarOffsetFraction,
             navigationBarsBottomPadding = navigationBarsBottomPadding,
             navBarFootprint = effectiveNavBarFootprintDp,
             miniPlayerPeekHeight = miniPlayerPeekHeightDp,
@@ -229,7 +232,7 @@ fun NavGraph(
     val dockBottomPadding =
         resolveBottomDockPadding(
             canShowBottomNav = canShowBottomNav,
-            isBottomBarVisible = isBottomBarVisible,
+            bottomBarOffsetFraction = bottomBarOffsetFraction,
             bottomSheetVisible = bottomSheetVisible,
             navigationBarsBottomPadding = navigationBarsBottomPadding,
             navBarFootprint = effectiveNavBarFootprintDp,
@@ -243,7 +246,7 @@ fun NavGraph(
                 .fillMaxSize(),
         bottomBar = {
             AnimatedVisibility(
-                visible = canShowBottomNav && isBottomBarVisible,
+                visible = canShowBottomNav,
                 enter = slideInVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { navBarFootprintPx },
                 exit = slideOutVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { navBarFootprintPx },
             ) {
@@ -255,9 +258,11 @@ fun NavGraph(
                                 navBarFootprintPx = it.size.height
                             }
                             .offset {
+                                val sheetOffset = (navBarFootprintPx * sheetExpandProgress).roundToInt()
+                                val scrollOffset = (navBarFootprintPx * bottomBarOffsetFraction).roundToInt()
                                 IntOffset(
                                     x = 0,
-                                    y = (navBarFootprintPx * sheetExpandProgress).roundToInt(),
+                                    y = sheetOffset + scrollOffset,
                                 )
                             }
                             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -269,6 +274,8 @@ fun NavGraph(
                 ) {
                     BottomNavBar(
                         hasMiniPlayer = bottomSheetVisible,
+                        bottomBarOffsetFraction = bottomBarOffsetFraction,
+                        dockGap = effectiveNavBarFootprintDp * bottomBarOffsetFraction,
                         selectedNavDestination = navigator.currentDestination,
                         onHomeTabClicked = {
                             if (!navigator.navigateToMainDestination(BottomNavItem.HOME)) {
@@ -319,8 +326,8 @@ fun NavGraph(
                         state = state,
                         scrollToTop = scrollToTop,
                         onScrolledToTop = { scrollToTop = false },
-                        onBottomBarVisibilityChanged = { visible ->
-                            isBottomBarVisible = visible
+                        onBottomBarOffsetFractionChanged = { fraction ->
+                            bottomBarOffsetFraction = fraction
                         },
                         onSettingsClicked = {
                             navigator.navigate(Settings)
@@ -372,8 +379,8 @@ fun NavGraph(
 
                     ExploreScreen(
                         state = state,
-                        onBottomBarVisibilityChanged = { visible ->
-                            isBottomBarVisible = visible
+                        onBottomBarOffsetFractionChanged = { fraction ->
+                            bottomBarOffsetFraction = fraction
                         },
                         onSettingsClicked = { navigator.navigate(Settings) },
                         onPodcastClicked = { podcastId ->
@@ -408,8 +415,8 @@ fun NavGraph(
 
                     LibraryScreen(
                         state = state,
-                        onBottomBarVisibilityChanged = { visible ->
-                            isBottomBarVisible = visible
+                        onBottomBarOffsetFractionChanged = { fraction ->
+                            bottomBarOffsetFraction = fraction
                         },
                         onSettingsClicked = { navigator.navigate(Settings) },
                         onTabSelected = viewModel::onTabSelected,
@@ -490,8 +497,8 @@ fun NavGraph(
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     EpisodeDetailsScreen(
                         state = state,
-                        onBottomBarVisibilityChanged = { visible ->
-                            isBottomBarVisible = visible
+                        onBottomBarOffsetFractionChanged = { fraction ->
+                            bottomBarOffsetFraction = fraction
                         },
                         onBack = { navigator.goBack() },
                         onPodcastNameClicked = { podcastId ->
@@ -525,8 +532,8 @@ fun NavGraph(
 
                     PodcastDetailsScreen(
                         state = state,
-                        onBottomBarVisibilityChanged = { visible ->
-                            isBottomBarVisible = visible
+                        onBottomBarOffsetFractionChanged = { fraction ->
+                            bottomBarOffsetFraction = fraction
                         },
                         onBack = { navigator.goBack() },
                         onSubscribeClicked = viewModel::onSubscribeClicked,
@@ -683,7 +690,7 @@ fun NavGraph(
                                 expandProgress = sheetExpandProgress,
                                 state = playerState,
                                 navBarFootprint = effectiveNavBarFootprintDp,
-                                isBottomBarVisible = isBottomBarVisible,
+                                bottomBarOffsetFraction = bottomBarOffsetFraction,
                                 navigationBarsBottomPadding = navigationBarsBottomPadding,
                                 miniPlayerPeekHeight = miniPlayerPeekHeightDp,
                                 showShareChooser = showPlayerShareChooser,
@@ -763,28 +770,32 @@ fun NavGraph(
 @Composable
 private fun BottomNavBar(
     hasMiniPlayer: Boolean,
+    bottomBarOffsetFraction: Float = 0f,
+    dockGap: Dp,
     selectedNavDestination: Route?,
     onHomeTabClicked: () -> Unit,
     onExploreClicked: () -> Unit,
     onLibraryClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val navBarShape =
+    val topCornerRadius =
         if (hasMiniPlayer) {
-            RoundedCornerShape(
-                topStart = 0.dp,
-                topEnd = 0.dp,
-                bottomStart = DockCornerRadius,
-                bottomEnd = DockCornerRadius,
-            )
+            lerp(0.dp, DockCornerRadius, bottomBarOffsetFraction.coerceIn(0f, 1f))
         } else {
-            RoundedCornerShape(DockCornerRadius)
+            DockCornerRadius
         }
+    val navBarShape =
+        RoundedCornerShape(
+            topStart = topCornerRadius,
+            topEnd = topCornerRadius,
+            bottomStart = DockCornerRadius,
+            bottomEnd = DockCornerRadius,
+        )
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clipDockShadowAtSeam(edge = DockSeamEdge.Top, enabled = hasMiniPlayer)
+                .clipDockShadowAtSeam(edge = DockSeamEdge.Top, gap = if (hasMiniPlayer) dockGap else 1000.dp)
                 .dockShadow(shape = navBarShape),
         shape = navBarShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
