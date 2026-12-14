@@ -388,16 +388,6 @@ private fun SubscribedPodcastItem(
                         .clip(MaterialTheme.shapes.small),
             )
         }
-        if (hasNewEpisodes) {
-            Badge(
-                containerColor = MaterialTheme.colorScheme.primary,
-                modifier =
-                    Modifier
-                        .size(SubscriptionNewBadgeSize)
-                        .border(2.dp, color = MaterialTheme.colorScheme.surface, shape = CircleShape)
-                        .align(Alignment.TopEnd),
-            )
-        }
     }
 }
 
