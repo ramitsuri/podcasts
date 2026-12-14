@@ -85,6 +85,9 @@ import com.ramitsuri.podcasts.android.ui.settings.SettingsScreen
 import com.ramitsuri.podcasts.android.ui.utils.DockBottomMargin
 import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
 import com.ramitsuri.podcasts.android.ui.utils.DockHorizontalInset
+import com.ramitsuri.podcasts.android.ui.utils.DockSeamEdge
+import com.ramitsuri.podcasts.android.ui.utils.clipDockShadowAtSeam
+import com.ramitsuri.podcasts.android.ui.utils.dockShadow
 import com.ramitsuri.podcasts.android.ui.utils.LocalBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.resolveBottomDockPadding
 import com.ramitsuri.podcasts.android.ui.utils.resolveBottomSheetPeekHeight
@@ -778,10 +781,13 @@ private fun BottomNavBar(
             RoundedCornerShape(DockCornerRadius)
         }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clipDockShadowAtSeam(edge = DockSeamEdge.Top, enabled = hasMiniPlayer)
+                .dockShadow(shape = navBarShape),
         shape = navBarShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
     ) {
         NavigationBar(
             containerColor = Color.Transparent,

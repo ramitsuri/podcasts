@@ -88,6 +88,9 @@ import com.ramitsuri.podcasts.android.ui.components.SquigglySlider
 import com.ramitsuri.podcasts.android.ui.components.episode
 import com.ramitsuri.podcasts.android.ui.components.intSpeedToSpeedForDisplay
 import com.ramitsuri.podcasts.android.ui.utils.DockCornerRadius
+import com.ramitsuri.podcasts.android.ui.utils.DockSeamEdge
+import com.ramitsuri.podcasts.android.ui.utils.clipDockShadowAtSeam
+import com.ramitsuri.podcasts.android.ui.utils.dockShadow
 import com.ramitsuri.podcasts.android.ui.utils.resolvePlayerSheetSurfaceGeometry
 import com.ramitsuri.podcasts.android.utils.formatHoursMinutesSeconds
 import com.ramitsuri.podcasts.android.utils.friendlyPublishDate
@@ -106,7 +109,6 @@ import kotlin.time.Instant
 private const val MINI_PLAYER_SUBTITLE_ALPHA = 0.8f
 private const val MINI_PLAYER_TRACK_ALPHA = 0.25f
 private const val DISABLED_ACTION_ALPHA = 0.4f
-private val SheetCollapsedShadowElevation = 6.dp
 private val ExpandedArtworkShadowElevation = 6.dp
 private val ExpandedArtworkMaxSize = 320.dp
 
@@ -250,7 +252,15 @@ fun PlayerScreen(
     ) {
         val miniPlayerHeightDp = if (miniPlayerPeekHeight > 0.dp) miniPlayerPeekHeight else 72.dp
         val backgroundCardHeight = lerp(miniPlayerHeightDp, maxHeight, clampedProgress)
+        val attachedToNavBar = isBottomBarVisible && navBarFootprint > 0.dp
 
+        val miniPlayerShape =
+            RoundedCornerShape(
+                topStart = surfaceGeometry.topCornerRadius,
+                topEnd = surfaceGeometry.topCornerRadius,
+                bottomStart = surfaceGeometry.bottomCornerRadius,
+                bottomEnd = surfaceGeometry.bottomCornerRadius,
+            )
         Surface(
             modifier =
                 Modifier
@@ -259,16 +269,11 @@ fun PlayerScreen(
                     .padding(
                         start = surfaceGeometry.horizontalPadding,
                         end = surfaceGeometry.horizontalPadding,
-                    ),
-            shape =
-                RoundedCornerShape(
-                    topStart = surfaceGeometry.topCornerRadius,
-                    topEnd = surfaceGeometry.topCornerRadius,
-                    bottomStart = surfaceGeometry.bottomCornerRadius,
-                    bottomEnd = surfaceGeometry.bottomCornerRadius,
-                ),
+                    )
+                    .clipDockShadowAtSeam(edge = DockSeamEdge.Bottom, enabled = attachedToNavBar)
+                    .dockShadow(shape = miniPlayerShape, alpha = 1f - clampedProgress),
+            shape = miniPlayerShape,
             color = surfaceColor,
-            shadowElevation = lerp(SheetCollapsedShadowElevation, 0.dp, clampedProgress),
         ) {}
 
         if (state.hasEverBeenPlayed) {
