@@ -8,8 +8,8 @@ import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 
 data class LibraryViewState(
-    val selectedTab: LibraryTab = LibraryTab.SUBSCRIPTIONS,
-    val tabState: LibraryTabState = LibraryTabState.Subscriptions(),
+    val selectedTab: LibraryTab = LibraryTab.QUEUE,
+    val tabState: LibraryTabState = LibraryTabState.Queue(),
 )
 
 sealed interface LibraryTabState {

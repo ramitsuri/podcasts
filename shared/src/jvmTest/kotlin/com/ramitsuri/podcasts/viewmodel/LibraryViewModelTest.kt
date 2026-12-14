@@ -39,7 +39,19 @@ import kotlin.test.assertTrue
 
 class LibraryViewModelTest : BaseTest() {
     @Test
-    fun testInitialTabStartsWithLoadingAndLoadsSortedSubscriptions() =
+    fun testInitialTabStartsWithLoadingAndLoadsSortedQueue() =
+        runBlocking {
+            get<Settings>().setIsDuplicateQueuePositionsIssueFixed(true)
+            val viewModel = createViewModel()
+
+            val initialState = viewModel.state.value
+            assertEquals(LibraryTab.QUEUE, initialState.selectedTab)
+            val tabState = assertIs<LibraryTabState.Queue>(initialState.tabState)
+            assertTrue(tabState.isLoading)
+        }
+
+    @Test
+    fun testSubscriptionsTabLoadsSortedSubscriptions() =
         runBlocking {
             get<Settings>().setIsDuplicateQueuePositionsIssueFixed(true)
             get<PodcastsDao>().insert(
@@ -49,7 +61,7 @@ class LibraryViewModelTest : BaseTest() {
                     podcast(id = 3, subscribed = false).copy(title = "Unsubscribed Show"),
                 ),
             )
-            val viewModel = createViewModel()
+            val viewModel = createViewModel(initialTab = LibraryTab.SUBSCRIPTIONS)
 
             val initialState = viewModel.state.value
             assertEquals(LibraryTab.SUBSCRIPTIONS, initialState.selectedTab)
@@ -78,11 +90,11 @@ class LibraryViewModelTest : BaseTest() {
     fun testCustomInitialTabStartsInLoadingStateForThatTab() =
         runBlocking {
             get<Settings>().setIsDuplicateQueuePositionsIssueFixed(true)
-            val viewModel = createViewModel(initialTab = LibraryTab.QUEUE)
+            val viewModel = createViewModel(initialTab = LibraryTab.SUBSCRIPTIONS)
 
             val initialState = viewModel.state.value
-            assertEquals(LibraryTab.QUEUE, initialState.selectedTab)
-            val tabState = assertIs<LibraryTabState.Queue>(initialState.tabState)
+            assertEquals(LibraryTab.SUBSCRIPTIONS, initialState.selectedTab)
+            val tabState = assertIs<LibraryTabState.Subscriptions>(initialState.tabState)
             assertTrue(tabState.isLoading)
         }
 
@@ -534,7 +546,7 @@ class LibraryViewModelTest : BaseTest() {
     }
 
     private fun createViewModel(
-        initialTab: LibraryTab = LibraryTab.SUBSCRIPTIONS,
+        initialTab: LibraryTab = LibraryTab.QUEUE,
         episodeController: EpisodeController = FakeEpisodeController(),
     ): LibraryViewModel =
         LibraryViewModel(

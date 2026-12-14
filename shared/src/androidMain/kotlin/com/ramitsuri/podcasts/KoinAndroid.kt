@@ -137,7 +137,7 @@ actual val platformModule =
 
         viewModel<LibraryViewModel> { parameters ->
             LibraryViewModel(
-                initialTab = parameters.getOrNull<LibraryTab>() ?: LibraryTab.SUBSCRIPTIONS,
+                initialTab = parameters.getOrNull<LibraryTab>() ?: LibraryTab.QUEUE,
                 episodeController = get<EpisodeController>(),
                 settings = get<Settings>(),
                 episodesRepository = get<EpisodesRepository>(),

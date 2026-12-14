@@ -393,8 +393,8 @@ private fun LibraryTabSelector(
 @StringRes
 private fun LibraryTab.labelRes(): Int =
     when (this) {
-        LibraryTab.SUBSCRIPTIONS -> R.string.subscriptions
         LibraryTab.QUEUE -> R.string.library_queue
+        LibraryTab.SUBSCRIPTIONS -> R.string.subscriptions
         LibraryTab.DOWNLOADS -> R.string.library_downloads
         LibraryTab.FAVORITES -> R.string.library_favorites
         LibraryTab.HISTORY -> R.string.library_history
@@ -402,8 +402,8 @@ private fun LibraryTab.labelRes(): Int =
 
 private fun LibraryTabState.toLibraryTab(): LibraryTab =
     when (this) {
-        is LibraryTabState.Subscriptions -> LibraryTab.SUBSCRIPTIONS
         is LibraryTabState.Queue -> LibraryTab.QUEUE
+        is LibraryTabState.Subscriptions -> LibraryTab.SUBSCRIPTIONS
         is LibraryTabState.Downloads -> LibraryTab.DOWNLOADS
         is LibraryTabState.Favorites -> LibraryTab.FAVORITES
         is LibraryTabState.History -> LibraryTab.HISTORY

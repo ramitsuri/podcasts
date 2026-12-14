@@ -7,8 +7,8 @@ import kotlinx.serialization.Serializable
 sealed interface TopLevelRoute
 
 enum class LibraryTab {
-    SUBSCRIPTIONS,
     QUEUE,
+    SUBSCRIPTIONS,
     DOWNLOADS,
     FAVORITES,
     HISTORY,
@@ -27,7 +27,7 @@ sealed interface Route : NavKey {
 
     @Serializable
     class Library(
-        val initialTab: LibraryTab = LibraryTab.SUBSCRIPTIONS,
+        val initialTab: LibraryTab = LibraryTab.QUEUE,
     ) : Route, TopLevelRoute {
         override fun equals(other: Any?): Boolean = other is Library
 

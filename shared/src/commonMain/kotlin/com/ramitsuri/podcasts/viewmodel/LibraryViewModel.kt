@@ -35,7 +35,7 @@ import kotlinx.datetime.toLocalDateTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel internal constructor(
-    initialTab: LibraryTab = LibraryTab.SUBSCRIPTIONS,
+    initialTab: LibraryTab = LibraryTab.QUEUE,
     episodeController: EpisodeController,
     settings: Settings,
     private val episodesRepository: EpisodesRepository,
