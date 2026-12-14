@@ -74,6 +74,12 @@ internal fun resolvePlayerSheetSurfaceGeometry(
     expandProgress: Float,
     isBottomBarVisible: Boolean = true,
     navigationBarsBottomPadding: Dp = 0.dp,
+    collapsedBottomCornerRadius: Dp =
+        if (isBottomBarVisible) {
+            0.dp
+        } else {
+            DockCornerRadius
+        },
 ): PlayerSheetSurfaceGeometry {
     val clampedProgress = expandProgress.coerceIn(0f, 1f)
     val collapsedBottomPadding =
@@ -81,12 +87,6 @@ internal fun resolvePlayerSheetSurfaceGeometry(
             navBarFootprint + MiniPlayerNavGap
         } else {
             navigationBarsBottomPadding + DockBottomMargin
-        }
-    val collapsedBottomCornerRadius =
-        if (isBottomBarVisible) {
-            0.dp
-        } else {
-            DockCornerRadius
         }
     return PlayerSheetSurfaceGeometry(
         horizontalPadding = lerp(DockHorizontalInset, 0.dp, clampedProgress),

@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -239,8 +241,8 @@ fun NavGraph(
         bottomBar = {
             AnimatedVisibility(
                 visible = canShowBottomNav && isBottomBarVisible,
-                enter = slideInVertically { navBarFootprintPx },
-                exit = slideOutVertically { navBarFootprintPx },
+                enter = slideInVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { navBarFootprintPx },
+                exit = slideOutVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { navBarFootprintPx },
             ) {
                 Box(
                     modifier =
