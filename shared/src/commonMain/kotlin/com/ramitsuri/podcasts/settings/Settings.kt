@@ -11,7 +11,10 @@ import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-class Settings internal constructor(private val keyValueStore: KeyValueStore) {
+class Settings internal constructor(
+    private val keyValueStore: KeyValueStore,
+    private val clock: Clock = Clock.System,
+) {
     internal fun getCurrentEpisodeId(): Flow<String?> {
         return keyValueStore.getStringFlow(Key.CURRENTLY_PLAYING_EPISODE_ID, null)
     }
@@ -48,7 +51,7 @@ class Settings internal constructor(private val keyValueStore: KeyValueStore) {
         }.map { (stopAtEndOfEpisode, stopAtTimeString) ->
             if (stopAtTimeString != null) {
                 val instant = runCatching { Instant.parse(stopAtTimeString) }.getOrNull()
-                if (instant != null) {
+                if (instant != null && (instant > clock.now())) {
                     SleepTimer.Custom(instant)
                 } else {
                     SleepTimer.None

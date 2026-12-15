@@ -201,7 +201,10 @@ private val coreModule =
         }
 
         single<Settings> {
-            Settings(get<KeyValueStore>())
+            Settings(
+                keyValueStore = get(),
+                clock = get(),
+            )
         }
 
         single<CoroutineScope> {

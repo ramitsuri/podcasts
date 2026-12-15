@@ -20,6 +20,8 @@ import kotlinx.coroutines.runBlocking
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 class PlaybackStateHolderTest : BaseTest() {
     @Test
@@ -269,6 +271,54 @@ class PlaybackStateHolderTest : BaseTest() {
             assertEquals(initialStateCount, stateEmissions.size)
             assertEquals("e1", holder.state.value.activeEpisode?.id)
             assertEquals(42_000L, holder.positionMs.value)
+        }
+
+    @Test
+    fun expiredSleepTimerInSettingsIsHydratedAsNone() =
+        runBlocking {
+            val repository = get<EpisodesRepository>()
+            val clock = get<Clock>()
+            val settings = get<Settings>()
+            val pastTime = clock.now().minus(5.minutes)
+            settings.setSleepTimer(SleepTimer.Custom(pastTime))
+
+            val holder =
+                PlaybackStateHolder(
+                    episodesRepository = repository,
+                    settings = settings,
+                    coroutineScope = get<CoroutineScope>(),
+                )
+            delay(SETTLE_DELAY_MS)
+
+            assertEquals(SleepTimer.None, holder.state.value.sleepTimer)
+            assertEquals(SleepTimer.None, settings.getSleepTimerFlow().first())
+        }
+
+    @Test
+    fun setSleepTimerNonePersistsToSettingsWhenCancelledImmediately() =
+        runBlocking {
+            val settings = get<Settings>()
+            val holder = get<PlaybackStateHolder>()
+            val futureTime = get<Clock>().now().plus(10.minutes)
+            holder.setSleepTimer(SleepTimer.Custom(futureTime))
+            delay(SETTLE_DELAY_MS)
+            assertEquals(SleepTimer.Custom(futureTime), settings.getSleepTimerFlow().first())
+
+            val collectorJob =
+                launch {
+                    holder.state.collect { state ->
+                        if (state.sleepTimer == SleepTimer.None) {
+                            throw kotlinx.coroutines.CancellationException("Cancelled by test collector")
+                        }
+                    }
+                }
+
+            holder.setSleepTimer(SleepTimer.None)
+            delay(SETTLE_DELAY_MS)
+            collectorJob.cancel()
+
+            assertEquals(SleepTimer.None, settings.getSleepTimerFlow().first())
+            assertEquals(SleepTimer.None, holder.state.value.sleepTimer)
         }
 
     private suspend fun insertEpisodes(vararg episodes: Episode) {

@@ -27,7 +27,9 @@ import kotlinx.datetime.Clock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import kotlin.math.roundToInt
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 sealed interface PlayerShareAction {
     data object SystemShare : PlayerShareAction
@@ -310,8 +312,9 @@ class PlayerViewModel internal constructor(
                 while (true) {
                     val sleepTimer = _state.value.sleepTimer
                     if (sleepTimer is SleepTimer.Custom) {
-                        _state.update { it.copy(sleepTimerDuration = sleepTimer.time.minus(clock.now())) }
-                        delay(1_000)
+                        val duration = sleepTimer.time.minus(clock.now()).coerceAtLeast(Duration.ZERO)
+                        _state.update { it.copy(sleepTimerDuration = duration) }
+                        delay(1.seconds)
                     } else {
                         break
                     }

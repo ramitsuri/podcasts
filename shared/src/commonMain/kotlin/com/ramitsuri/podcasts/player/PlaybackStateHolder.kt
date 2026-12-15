@@ -9,6 +9,7 @@ import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackStateHolder internal constructor(
@@ -104,18 +106,24 @@ class PlaybackStateHolder internal constructor(
     }
 
     suspend fun setPlaybackSpeed(speed: Float) {
-        _state.update { it.copy(playbackSpeed = speed) }
-        settings.setPlaybackSpeed(speed)
+        withContext(NonCancellable) {
+            settings.setPlaybackSpeed(speed)
+            _state.update { it.copy(playbackSpeed = speed) }
+        }
     }
 
     suspend fun setTrimSilence(trimSilence: Boolean) {
-        _state.update { it.copy(trimSilence = trimSilence) }
-        settings.setTrimSilence(trimSilence)
+        withContext(NonCancellable) {
+            settings.setTrimSilence(trimSilence)
+            _state.update { it.copy(trimSilence = trimSilence) }
+        }
     }
 
     suspend fun setSleepTimer(sleepTimer: SleepTimer) {
-        _state.update { it.copy(sleepTimer = sleepTimer) }
-        settings.setSleepTimer(sleepTimer)
+        withContext(NonCancellable) {
+            settings.setSleepTimer(sleepTimer)
+            _state.update { it.copy(sleepTimer = sleepTimer) }
+        }
     }
 
     suspend fun refresh() {

@@ -51,7 +51,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -371,22 +370,18 @@ class PodcastMediaSessionService : MediaLibraryService(), KoinComponent {
                 }
         }
         launchSuspend {
-            var job: Job? = null
             playbackStateHolder.state
                 .map { it.sleepTimer }
                 .distinctUntilChanged()
                 .collectLatest { sleepTimer ->
-                    job?.cancel()
-                    job =
-                        coroutineScope {
-                            launch {
-                                if (sleepTimer is SleepTimer.Custom) {
-                                    delay(sleepTimer.time.minus(clock.now()))
-                                    mediaSession?.player?.pause()
-                                    playbackStateHolder.setSleepTimer(SleepTimer.None)
-                                }
-                            }
+                    if (sleepTimer is SleepTimer.Custom) {
+                        val remaining = sleepTimer.time.minus(clock.now())
+                        if (remaining.isPositive()) {
+                            delay(remaining)
+                            mediaSession?.player?.pause()
                         }
+                        playbackStateHolder.setSleepTimer(SleepTimer.None)
+                    }
                 }
         }
     }
