@@ -417,7 +417,7 @@ private fun PlayerScreenExpanded(
             onNotFavoriteClicked = onNotFavoriteClicked,
         )
         Seekbar(
-            playing = playingState == PlayingState.PLAYING,
+            playing = playingState.isPlaying,
             playedDuration = playedDuration,
             remainingDuration = remainingDuration,
             playProgress = playProgress,

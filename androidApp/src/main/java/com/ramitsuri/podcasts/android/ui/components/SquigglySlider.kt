@@ -91,7 +91,8 @@ fun SquigglySlider(
     squigglesAnimator: SquigglySlider.SquigglesAnimator = SquigglySlider.rememberSquigglesAnimator(),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val sliderState = remember(value) { SliderState(value = value) }
+    val sliderState = remember { SliderState(value = value) }
+    sliderState.value = value
     val sliderHeight = (squigglesSpec.strokeWidth * SLIDER_HEIGHT_MULTIPLIER).coerceAtLeast(MinSliderHeight)
     Column(modifier = modifier.fillMaxWidth()) {
         Slider(
@@ -296,11 +297,6 @@ object SquigglySlider {
         duration: Duration = 4.seconds,
         enabled: Boolean = true,
     ): SquigglesAnimator {
-        if (!enabled) {
-            return remember {
-                SquigglesAnimator(mutableFloatStateOf(0f))
-            }
-        }
         val animationProgress =
             rememberInfiniteTransition(label = "Infinite squiggles").animateFloat(
                 initialValue = 0f,
@@ -312,8 +308,9 @@ object SquigglySlider {
                     ),
                 label = "Squiggles",
             )
-        return remember(animationProgress) {
-            SquigglesAnimator(animationProgress)
+        val stoppedProgress = remember { mutableFloatStateOf(0f) }
+        return remember(enabled, animationProgress) {
+            SquigglesAnimator(if (enabled) animationProgress else stoppedProgress)
         }
     }
 
