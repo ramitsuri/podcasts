@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -49,6 +50,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +106,6 @@ import kotlin.time.Instant
 
 private const val MINI_PLAYER_SUBTITLE_ALPHA = 0.8f
 private const val MINI_PLAYER_TRACK_ALPHA = 0.25f
-private const val DISABLED_ACTION_ALPHA = 0.4f
 private val ExpandedArtworkShadowElevation = 6.dp
 private val ExpandedArtworkMaxSize = 320.dp
 
@@ -937,30 +938,35 @@ private fun BottomActionPillBar(
     hasShareInfo: Boolean,
     onGoToQueueClicked: () -> Unit,
     onShareClicked: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             BottomPillAction(
                 icon = Icons.AutoMirrored.Filled.QueueMusic,
                 label = stringResource(id = R.string.library_queue),
                 onClick = onGoToQueueClicked,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
             )
             BottomPillAction(
                 icon = Icons.Filled.Share,
                 label = stringResource(id = R.string.episode_controller_share),
                 enabled = hasShareInfo,
                 onClick = onShareClicked,
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -970,19 +976,25 @@ private fun BottomActionPillBar(
 private fun BottomPillAction(
     icon: ImageVector,
     label: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier =
-            Modifier
-                .clip(CircleShape)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA),
+            modifier
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = androidx.compose.material3.ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(vertical = 12.dp)
+                .alpha(if (enabled) 1f else 0.38f),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.Center,
     ) {
         Icon(
             imageVector = icon,
@@ -990,10 +1002,23 @@ private fun BottomPillAction(
             tint = contentColor,
             modifier = Modifier.size(20.dp),
         )
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = contentColor,
+        )
+    }
+}
+
+@ThemePreview
+@Composable
+private fun BottomActionPillBarPreview() {
+    PreviewTheme {
+        BottomActionPillBar(
+            hasShareInfo = true,
+            onGoToQueueClicked = {},
+            onShareClicked = {},
         )
     }
 }
