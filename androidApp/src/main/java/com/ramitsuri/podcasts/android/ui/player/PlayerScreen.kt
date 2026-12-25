@@ -3,13 +3,16 @@
 package com.ramitsuri.podcasts.android.ui.player
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -50,7 +53,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,8 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -106,8 +109,29 @@ import kotlin.time.Instant
 
 private const val MINI_PLAYER_SUBTITLE_ALPHA = 0.8f
 private const val MINI_PLAYER_TRACK_ALPHA = 0.25f
+private const val DISABLED_ACTION_ALPHA = 0.38f
+private const val EXPRESSIVE_EXPANDED_RATIO = 0.25f
 private val ExpandedArtworkShadowElevation = 6.dp
 private val ExpandedArtworkMaxSize = 320.dp
+private val TransportButtonHeight = 64.dp
+private val TransportGroupGap = 12.dp
+private val TransportCompressionLimit = 18.dp
+private val TransportSeekWeight = 1.0f
+private val TransportPlayWeight = 1.55f
+private val TransportPillCorner = 32.dp
+private val TransportActiveCorner = 18.dp
+private val TransportPressedCorner = 12.dp
+private val UtilityButtonHeight = 44.dp
+private val UtilityGroupGap = 8.dp
+private val UtilityCompressionLimit = 10.dp
+private val UtilitySpeedWeight = 0.85f
+private val UtilitySleepInactiveWeight = 0.85f
+private val UtilitySleepActiveWeight = 1.28f
+private val UtilityQueueWeight = 1.15f
+private val UtilityShareWeight = 0.82f
+private val UtilityPillCorner = 22.dp
+private val UtilitySleepActiveCorner = 14.dp
+private val UtilityPressedCorner = 12.dp
 
 internal sealed interface MiniPlayerPlayActionState {
     val contentDescriptionRes: Int
@@ -425,23 +449,28 @@ private fun PlayerScreenExpanded(
             onSeekValueChange = onSeekValueChange,
             modifier = Modifier.padding(vertical = 8.dp),
         )
-        TransportRow(
-            playingState = playingState,
-            playbackSpeed = playbackSpeed,
-            sleepTimer = sleepTimer,
-            sleepTimerDuration = sleepTimerDuration,
-            onShowSpeedControl = { showSpeedControl = true },
-            onReplayClicked = onReplayClicked,
-            onPlayClicked = onPlayClicked,
-            onPauseClicked = onPauseClicked,
-            onSkipClicked = onSkipClicked,
-            onShowSleepControl = { showSleepTimerControl = true },
-        )
-        BottomActionPillBar(
-            hasShareInfo = shareInfo != null,
-            onGoToQueueClicked = onGoToQueueClicked,
-            onShareClicked = onShareClicked,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            TransportButtonGroup(
+                playingState = playingState,
+                onReplayClicked = onReplayClicked,
+                onPlayClicked = onPlayClicked,
+                onPauseClicked = onPauseClicked,
+                onSkipClicked = onSkipClicked,
+            )
+            UtilityButtonGroup(
+                playbackSpeed = playbackSpeed,
+                sleepTimer = sleepTimer,
+                sleepTimerDuration = sleepTimerDuration,
+                hasShareInfo = shareInfo != null,
+                onShowSpeedControl = { showSpeedControl = true },
+                onShowSleepControl = { showSleepTimerControl = true },
+                onGoToQueueClicked = onGoToQueueClicked,
+                onShareClicked = onShareClicked,
+            )
+        }
     }
 
     BottomSheetDialog(
@@ -699,88 +728,148 @@ private fun ExpandedMetadataAndFavorite(
 }
 
 @Composable
-private fun TransportRow(
-    playingState: PlayingState,
-    playbackSpeed: Int,
-    sleepTimer: SleepTimer,
-    sleepTimerDuration: Duration?,
-    onShowSpeedControl: () -> Unit,
-    onReplayClicked: () -> Unit,
-    onPlayClicked: () -> Unit,
-    onPauseClicked: () -> Unit,
-    onSkipClicked: () -> Unit,
-    onShowSleepControl: () -> Unit,
+private fun ExpressiveActionSurface(
+    containerColor: Color,
+    contentColor: Color,
+    targetCornerRadius: Dp,
+    interactionSource: MutableInteractionSource,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
 ) {
-    Row(
+    val cornerRadius by animateDpAsState(
+        targetValue = targetCornerRadius,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "expressiveButtonCorner",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    Surface(
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            modifier
+                .clip(shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA),
     ) {
-        SpeedControlButton(
-            playbackSpeed = playbackSpeed,
-            onToggleMenu = onShowSpeedControl,
-        )
-        CircularTransportIconButton(
-            icon = Icons.Filled.Replay10,
-            contentDescription = stringResource(id = R.string.replay_10),
-            onClick = onReplayClicked,
-        )
-        ExpandedPlayPauseButton(
-            playingState = playingState,
-            onPlayClicked = onPlayClicked,
-            onPauseClicked = onPauseClicked,
-        )
-        CircularTransportIconButton(
-            icon = Icons.Filled.Forward30,
-            contentDescription = stringResource(id = R.string.skip_30),
-            onClick = onSkipClicked,
-        )
-        SleepTimerControlButton(
-            sleepTimer = sleepTimer,
-            sleepTimerDuration = sleepTimerDuration,
-            onToggleMenu = onShowSleepControl,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
     }
 }
 
 @Composable
-private fun CircularTransportIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
+private fun TransportButtonGroup(
+    playingState: PlayingState,
+    onReplayClicked: () -> Unit,
+    onPlayClicked: () -> Unit,
+    onPauseClicked: () -> Unit,
+    onSkipClicked: () -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier =
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick),
+    val replayInteraction = remember { MutableInteractionSource() }
+    val playInteraction = remember { MutableInteractionSource() }
+    val skipInteraction = remember { MutableInteractionSource() }
+
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = Modifier.fillMaxWidth(),
+        expandedRatio = EXPRESSIVE_EXPANDED_RATIO,
+        horizontalArrangement = Arrangement.spacedBy(TransportGroupGap),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(26.dp),
-            )
-        }
+        customItem(
+            buttonGroupContent = {
+                val isPressed by replayInteraction.collectIsPressedAsState()
+                ExpressiveActionSurface(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    targetCornerRadius = if (isPressed) TransportPressedCorner else TransportPillCorner,
+                    interactionSource = replayInteraction,
+                    onClick = onReplayClicked,
+                    modifier =
+                        Modifier
+                            .weight(TransportSeekWeight)
+                            .animateWidth(replayInteraction, compressionLimit = TransportCompressionLimit)
+                            .height(TransportButtonHeight),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Replay10,
+                        contentDescription = stringResource(id = R.string.replay_10),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            },
+            menuContent = {},
+        )
+        customItem(
+            buttonGroupContent = {
+                ExpandedPlayPauseButton(
+                    playingState = playingState,
+                    interactionSource = playInteraction,
+                    onPlayClicked = onPlayClicked,
+                    onPauseClicked = onPauseClicked,
+                    modifier =
+                        Modifier
+                            .weight(TransportPlayWeight)
+                            .animateWidth(playInteraction, compressionLimit = TransportCompressionLimit)
+                            .height(TransportButtonHeight),
+                )
+            },
+            menuContent = {},
+        )
+        customItem(
+            buttonGroupContent = {
+                val isPressed by skipInteraction.collectIsPressedAsState()
+                ExpressiveActionSurface(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    targetCornerRadius = if (isPressed) TransportPressedCorner else TransportPillCorner,
+                    interactionSource = skipInteraction,
+                    onClick = onSkipClicked,
+                    modifier =
+                        Modifier
+                            .weight(TransportSeekWeight)
+                            .animateWidth(skipInteraction, compressionLimit = TransportCompressionLimit)
+                            .height(TransportButtonHeight),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Forward30,
+                        contentDescription = stringResource(id = R.string.skip_30),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            },
+            menuContent = {},
+        )
     }
 }
 
 @Composable
 private fun ExpandedPlayPauseButton(
     playingState: PlayingState,
+    interactionSource: MutableInteractionSource,
     onPlayClicked: () -> Unit,
     onPauseClicked: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val actionState = resolveMiniPlayerPlayActionState(playingState)
     val contentDescription = stringResource(id = actionState.contentDescriptionRes)
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val targetCorner =
+        when {
+            isPressed -> TransportPressedCorner
+            actionState is MiniPlayerPlayActionState.Paused -> TransportPillCorner
+            else -> TransportActiveCorner
+        }
     val onClick: (() -> Unit)? =
         when (actionState) {
             is MiniPlayerPlayActionState.Playing -> {
@@ -799,227 +888,283 @@ private fun ExpandedPlayPauseButton(
 
             is MiniPlayerPlayActionState.Loading -> null
         }
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primary,
+
+    ExpressiveActionSurface(
+        containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        shadowElevation = 4.dp,
-        modifier =
-            Modifier
-                .size(width = 80.dp, height = 64.dp)
-                .clip(MaterialTheme.shapes.large)
-                .clickable(
-                    enabled = onClick != null,
-                    role = Role.Button,
-                    onClick = { onClick?.invoke() },
-                ),
+        targetCornerRadius = targetCorner,
+        interactionSource = interactionSource,
+        enabled = onClick != null,
+        onClick = { onClick?.invoke() },
+        modifier = modifier,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            when (actionState) {
-                is MiniPlayerPlayActionState.Playing -> {
-                    Icon(
-                        imageVector = Icons.Filled.Pause,
-                        contentDescription = contentDescription,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
+        when (actionState) {
+            is MiniPlayerPlayActionState.Playing -> {
+                Icon(
+                    imageVector = Icons.Filled.Pause,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
 
-                is MiniPlayerPlayActionState.Paused -> {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = contentDescription,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
+            is MiniPlayerPlayActionState.Paused -> {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
 
-                is MiniPlayerPlayActionState.Loading -> {
-                    LoadingIndicator(
-                        modifier =
-                            Modifier
-                                .size(28.dp)
-                                .semantics { this.contentDescription = contentDescription },
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
+            is MiniPlayerPlayActionState.Loading -> {
+                LoadingIndicator(
+                    modifier =
+                        Modifier
+                            .size(28.dp)
+                            .semantics { this.contentDescription = contentDescription },
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SpeedControlButton(
+private fun UtilityButtonGroup(
     playbackSpeed: Int,
-    onToggleMenu: () -> Unit,
-) {
-    val speedText = intSpeedToSpeedForDisplay(speed = playbackSpeed, showX = true)
-    val accessibilityLabel = stringResource(id = R.string.player_playback_speed_label, speedText)
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier =
-            Modifier
-                .height(44.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onToggleMenu)
-                .semantics { contentDescription = accessibilityLabel },
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = speedText,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SleepTimerControlButton(
     sleepTimer: SleepTimer,
     sleepTimerDuration: Duration?,
-    onToggleMenu: () -> Unit,
-) {
-    val isActive = sleepTimer !is SleepTimer.None
-    val activeDuration = if (isActive) sleepTimerDuration else null
-    val sleepTimerLabel = stringResource(id = R.string.player_sleep_timer)
-    val containerColor =
-        if (isActive) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-    val contentColor =
-        if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-        modifier =
-            Modifier
-                .widthIn(min = 44.dp)
-                .height(44.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onToggleMenu)
-                .semantics { contentDescription = sleepTimerLabel },
-    ) {
-        Row(
-            modifier =
-                Modifier.padding(
-                    horizontal = if (activeDuration != null) 12.dp else 10.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = if (isActive) Icons.Filled.Bedtime else Icons.Outlined.Bedtime,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            if (activeDuration != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = activeDuration.formatHoursMinutesSeconds(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomActionPillBar(
     hasShareInfo: Boolean,
+    onShowSpeedControl: () -> Unit,
+    onShowSleepControl: () -> Unit,
     onGoToQueueClicked: () -> Unit,
     onShareClicked: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BottomPillAction(
-                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                label = stringResource(id = R.string.library_queue),
-                onClick = onGoToQueueClicked,
-                modifier = Modifier.weight(1f),
-            )
-            VerticalDivider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            BottomPillAction(
-                icon = Icons.Filled.Share,
-                label = stringResource(id = R.string.episode_controller_share),
-                enabled = hasShareInfo,
-                onClick = onShareClicked,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
+    val speedInteraction = remember { MutableInteractionSource() }
+    val sleepInteraction = remember { MutableInteractionSource() }
+    val queueInteraction = remember { MutableInteractionSource() }
+    val shareInteraction = remember { MutableInteractionSource() }
+    val isSleepActive = sleepTimer !is SleepTimer.None
+    val sleepWeight by animateFloatAsState(
+        targetValue = if (isSleepActive) UtilitySleepActiveWeight else UtilitySleepInactiveWeight,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "sleepButtonWeight",
+    )
 
-@Composable
-private fun BottomPillAction(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier =
-            modifier
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = androidx.compose.material3.ripple(),
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .padding(vertical = 12.dp)
-                .alpha(if (enabled) 1f else 0.38f),
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = Modifier.fillMaxWidth(),
+        expandedRatio = EXPRESSIVE_EXPANDED_RATIO,
+        horizontalArrangement = Arrangement.spacedBy(UtilityGroupGap),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp),
+        customItem(
+            buttonGroupContent = {
+                val isPressed by speedInteraction.collectIsPressedAsState()
+                val speedText = intSpeedToSpeedForDisplay(speed = playbackSpeed, showX = true)
+                val accessibilityLabel = stringResource(id = R.string.player_playback_speed_label, speedText)
+                ExpressiveActionSurface(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    targetCornerRadius = if (isPressed) UtilityPressedCorner else UtilityPillCorner,
+                    interactionSource = speedInteraction,
+                    onClick = onShowSpeedControl,
+                    modifier =
+                        Modifier
+                            .weight(UtilitySpeedWeight)
+                            .animateWidth(speedInteraction, compressionLimit = UtilityCompressionLimit)
+                            .height(UtilityButtonHeight)
+                            .semantics { contentDescription = accessibilityLabel },
+                ) {
+                    Text(
+                        text = speedText,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                    )
+                }
+            },
+            menuContent = {},
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor,
+        customItem(
+            buttonGroupContent = {
+                val isPressed by sleepInteraction.collectIsPressedAsState()
+                val activeDuration = if (isSleepActive) sleepTimerDuration else null
+                val sleepTimerLabel = stringResource(id = R.string.player_sleep_timer)
+                val containerColor =
+                    if (isSleepActive) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
+                val contentColor =
+                    if (isSleepActive) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                val targetCorner =
+                    when {
+                        isPressed -> UtilityPressedCorner
+                        isSleepActive -> UtilitySleepActiveCorner
+                        else -> UtilityPillCorner
+                    }
+                ExpressiveActionSurface(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    targetCornerRadius = targetCorner,
+                    interactionSource = sleepInteraction,
+                    onClick = onShowSleepControl,
+                    modifier =
+                        Modifier
+                            .weight(sleepWeight)
+                            .animateWidth(sleepInteraction, compressionLimit = UtilityCompressionLimit)
+                            .height(UtilityButtonHeight)
+                            .semantics { contentDescription = sleepTimerLabel },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSleepActive) Icons.Filled.Bedtime else Icons.Outlined.Bedtime,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        if (activeDuration != null) {
+                            Text(
+                                text = activeDuration.formatHoursMinutesSeconds(),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            },
+            menuContent = {},
+        )
+        customItem(
+            buttonGroupContent = {
+                val isPressed by queueInteraction.collectIsPressedAsState()
+                ExpressiveActionSurface(
+                    containerColor =
+                        if (isPressed) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    contentColor =
+                        if (isPressed) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    targetCornerRadius = if (isPressed) UtilityPressedCorner else UtilityPillCorner,
+                    interactionSource = queueInteraction,
+                    onClick = onGoToQueueClicked,
+                    modifier =
+                        Modifier
+                            .weight(UtilityQueueWeight)
+                            .animateWidth(queueInteraction, compressionLimit = UtilityCompressionLimit)
+                            .height(UtilityButtonHeight),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(id = R.string.library_queue),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                        )
+                    }
+                }
+            },
+            menuContent = {},
+        )
+        customItem(
+            buttonGroupContent = {
+                val isPressed by shareInteraction.collectIsPressedAsState()
+                ExpressiveActionSurface(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetCornerRadius = if (isPressed) UtilityPressedCorner else UtilityPillCorner,
+                    interactionSource = shareInteraction,
+                    enabled = hasShareInfo,
+                    onClick = onShareClicked,
+                    modifier =
+                        Modifier
+                            .weight(UtilityShareWeight)
+                            .animateWidth(shareInteraction, compressionLimit = UtilityCompressionLimit)
+                            .height(UtilityButtonHeight),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = stringResource(id = R.string.episode_controller_share),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+            menuContent = {},
         )
     }
 }
 
 @ThemePreview
 @Composable
-private fun BottomActionPillBarPreview() {
+private fun PlayerControlGroupsPreview() {
     PreviewTheme {
-        BottomActionPillBar(
-            hasShareInfo = true,
-            onGoToQueueClicked = {},
-            onShareClicked = {},
-        )
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                TransportButtonGroup(
+                    playingState = PlayingState.PLAYING,
+                    onReplayClicked = {},
+                    onPlayClicked = {},
+                    onPauseClicked = {},
+                    onSkipClicked = {},
+                )
+                UtilityButtonGroup(
+                    playbackSpeed = 12,
+                    sleepTimer = SleepTimer.Custom(Instant.fromEpochSeconds(0)),
+                    sleepTimerDuration = 15.minutes,
+                    hasShareInfo = true,
+                    onShowSpeedControl = {},
+                    onShowSleepControl = {},
+                    onGoToQueueClicked = {},
+                    onShareClicked = {},
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                TransportButtonGroup(
+                    playingState = PlayingState.NOT_PLAYING,
+                    onReplayClicked = {},
+                    onPlayClicked = {},
+                    onPauseClicked = {},
+                    onSkipClicked = {},
+                )
+                UtilityButtonGroup(
+                    playbackSpeed = 10,
+                    sleepTimer = SleepTimer.None,
+                    sleepTimerDuration = null,
+                    hasShareInfo = false,
+                    onShowSpeedControl = {},
+                    onShowSleepControl = {},
+                    onGoToQueueClicked = {},
+                    onShareClicked = {},
+                )
+            }
+        }
     }
 }
 
