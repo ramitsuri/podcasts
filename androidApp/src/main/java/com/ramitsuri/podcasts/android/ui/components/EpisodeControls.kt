@@ -73,7 +73,7 @@ private const val PROGRESS_ANIMATION_DURATION_MS = 200
 private const val PERCENT_MULTIPLIER = 100
 private const val DOWNLOAD_TRACK_ALPHA = 0.25f
 private val ActionButtonSize = 40.dp
-private val OverflowButtonSize = 36.dp
+private val OverflowButtonSize = 40.dp
 
 internal sealed interface QueueButtonState {
     val contentDescriptionRes: Int

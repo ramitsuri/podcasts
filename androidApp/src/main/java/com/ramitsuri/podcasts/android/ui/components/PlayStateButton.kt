@@ -246,7 +246,7 @@ fun PlayStateButton(
                                 )
                             }
                         }
-                        .height(36.dp)
+                        .height(40.dp)
                         .padding(horizontal = if (state.hasLabel) 16.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
