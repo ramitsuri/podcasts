@@ -123,11 +123,12 @@ private val TransportActiveCorner = 18.dp
 private val TransportPressedCorner = 12.dp
 private val UtilityButtonHeight = 44.dp
 private val UtilityGroupGap = 8.dp
+private val ControlGroupsGap = 28.dp
 private val UtilityCompressionLimit = 10.dp
 private val UtilitySpeedWeight = 0.85f
 private val UtilitySleepInactiveWeight = 0.85f
 private val UtilitySleepActiveWeight = 1.28f
-private val UtilityQueueWeight = 1.15f
+private val UtilityQueueWeight = 0.82f
 private val UtilityShareWeight = 0.82f
 private val UtilityPillCorner = 22.dp
 private val UtilitySleepActiveCorner = 14.dp
@@ -451,7 +452,7 @@ private fun PlayerScreenExpanded(
         )
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(ControlGroupsGap),
         ) {
             TransportButtonGroup(
                 playingState = playingState,
@@ -1066,22 +1067,11 @@ private fun UtilityButtonGroup(
                             .animateWidth(queueInteraction, compressionLimit = UtilityCompressionLimit)
                             .height(UtilityButtonHeight),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(id = R.string.library_queue),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = stringResource(id = R.string.library_queue),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             },
             menuContent = {},
@@ -1126,7 +1116,7 @@ private fun PlayerControlGroupsPreview() {
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ControlGroupsGap)) {
                 TransportButtonGroup(
                     playingState = PlayingState.PLAYING,
                     onReplayClicked = {},
@@ -1145,7 +1135,7 @@ private fun PlayerControlGroupsPreview() {
                     onShareClicked = {},
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ControlGroupsGap)) {
                 TransportButtonGroup(
                     playingState = PlayingState.NOT_PLAYING,
                     onReplayClicked = {},
