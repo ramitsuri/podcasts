@@ -4,18 +4,21 @@ import com.ramitsuri.podcasts.download.EpisodeDownloader
 import com.ramitsuri.podcasts.model.Episode
 import com.ramitsuri.podcasts.player.PlaybackCoordinator
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal class EpisodeControllerImpl(
     private val longLivingScope: CoroutineScope,
     private val episodesRepository: EpisodesRepository,
+    private val podcastsRepository: PodcastsRepository,
     private val playbackCoordinator: PlaybackCoordinator,
     private val episodeDownloader: EpisodeDownloader,
 ) : EpisodeController {
     override fun onEpisodePlayClicked(episode: Episode) {
         longLivingScope.launch {
             playbackCoordinator.play(episode)
+            clearNewEpisodesSinceIfSeen(episode)
         }
     }
 
@@ -26,6 +29,7 @@ internal class EpisodeControllerImpl(
     override fun onEpisodeAddToQueueClicked(episode: Episode) {
         longLivingScope.launch {
             episodesRepository.addToQueue(episode.id)
+            clearNewEpisodesSinceIfSeen(episode)
         }
     }
 
@@ -49,7 +53,11 @@ internal class EpisodeControllerImpl(
 
     override fun onEpisodePlayedClicked(episodeId: String) {
         longLivingScope.launch {
+            val episode = episodesRepository.getEpisode(episodeId)
             playbackCoordinator.markPlayed(episodeId)
+            if (episode != null) {
+                clearNewEpisodesSinceIfSeen(episode)
+            }
         }
     }
 
@@ -69,5 +77,12 @@ internal class EpisodeControllerImpl(
         longLivingScope.launch {
             episodesRepository.updateFavorite(id = episodeId, isFavorite = false)
         }
+    }
+
+    private suspend fun clearNewEpisodesSinceIfSeen(episode: Episode) {
+        podcastsRepository.clearNewEpisodesSinceIfSeen(
+            id = episode.podcastId,
+            episodeDatePublished = episode.datePublished,
+        )
     }
 }

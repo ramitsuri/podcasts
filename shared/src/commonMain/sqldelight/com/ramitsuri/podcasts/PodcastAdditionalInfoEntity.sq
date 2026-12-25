@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS PodcastAdditionalInfoEntity (
     autoDownloadEpisodes INTEGER AS Boolean NOT NULL,
     newEpisodeNotification INTEGER AS Boolean NOT NULL,
     subscribedDate INTEGER AS Instant,
-    hasNewEpisodes INTEGER AS Boolean NOT NULL DEFAULT 0,
+    newEpisodesSince INTEGER,
     autoAddToQueue INTEGER AS Boolean NOT NULL DEFAULT 0,
     showCompletedEpisodes INTEGER AS Boolean NOT NULL DEFAULT 1,
     episodeSortOrder INTEGER AS EpisodeSortOrder NOT NULL DEFAULT 0
@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS PodcastAdditionalInfoEntity (
 
 insertOrIgnore:
 INSERT OR IGNORE INTO
-PodcastAdditionalInfoEntity(id, subscribed, autoDownloadEpisodes, newEpisodeNotification, subscribedDate, hasNewEpisodes, autoAddToQueue, showCompletedEpisodes, episodeSortOrder)
+PodcastAdditionalInfoEntity(id, subscribed, autoDownloadEpisodes, newEpisodeNotification, subscribedDate, newEpisodesSince, autoAddToQueue, showCompletedEpisodes, episodeSortOrder)
 VALUES ?;
 
 updateSubscribed:
@@ -34,10 +34,25 @@ UPDATE PodcastAdditionalInfoEntity
 SET newEpisodeNotification = :newEpisodeNotification
 WHERE id = :id;
 
-updateHasNewEpisodes:
+setNewEpisodesSince:
 UPDATE PodcastAdditionalInfoEntity
-SET hasNewEpisodes = :hasNewEpisodes
+SET newEpisodesSince = CASE
+    WHEN newEpisodesSince IS NULL OR :newEpisodesSince < newEpisodesSince THEN :newEpisodesSince
+    ELSE newEpisodesSince
+END
 WHERE id = :id;
+
+clearNewEpisodesSince:
+UPDATE PodcastAdditionalInfoEntity
+SET newEpisodesSince = NULL
+WHERE id = :id;
+
+clearNewEpisodesSinceIfSeen:
+UPDATE PodcastAdditionalInfoEntity
+SET newEpisodesSince = NULL
+WHERE id = :id
+  AND newEpisodesSince IS NOT NULL
+  AND :episodeDatePublished >= newEpisodesSince;
 
 updateAutoAddToQueue:
 UPDATE PodcastAdditionalInfoEntity

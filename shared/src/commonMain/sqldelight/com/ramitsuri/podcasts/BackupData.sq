@@ -30,7 +30,7 @@ getPodcastAdditionalInfoEntities:
 SELECT * FROM PodcastAdditionalInfoEntity;
 insertPodcastAdditionalInfoEntity:
 INSERT INTO
-PodcastAdditionalInfoEntity(id, subscribed, autoDownloadEpisodes, newEpisodeNotification, subscribedDate, hasNewEpisodes, autoAddToQueue, showCompletedEpisodes, episodeSortOrder)
+PodcastAdditionalInfoEntity(id, subscribed, autoDownloadEpisodes, newEpisodeNotification, subscribedDate, newEpisodesSince, autoAddToQueue, showCompletedEpisodes, episodeSortOrder)
 VALUES ?;
 
 removePodcastEntities:

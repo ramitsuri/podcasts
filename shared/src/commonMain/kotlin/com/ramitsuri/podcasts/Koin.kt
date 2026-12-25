@@ -242,6 +242,7 @@ private val coreModule =
             EpisodeControllerImpl(
                 longLivingScope = get(),
                 episodesRepository = get(),
+                podcastsRepository = get(),
                 playbackCoordinator = get(),
                 episodeDownloader = get(),
             )

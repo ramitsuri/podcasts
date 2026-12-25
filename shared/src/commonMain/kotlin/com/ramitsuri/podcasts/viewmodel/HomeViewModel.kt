@@ -86,7 +86,7 @@ class HomeViewModel internal constructor(
     fun markPodcastHasNewSeen(podcastId: Long): Boolean {
         val hadNewEpisodes = state.value.subscribedPodcasts.firstOrNull { it.id == podcastId }?.hasNewEpisodes == true
         viewModelScope.launch {
-            podcastsRepository.updateHasNewEpisodes(podcastId, false)
+            podcastsRepository.clearNewEpisodesSince(podcastId)
         }
         return hadNewEpisodes
     }

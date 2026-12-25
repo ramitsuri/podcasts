@@ -40,6 +40,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
@@ -110,20 +111,48 @@ class HomeViewModelTest : BaseTest(timeZone = TimeZone.of("America/New_York")) {
             Dispatchers.setMain(testDispatcher)
             get<PodcastsDao>().insert(
                 listOf(
-                    podcast(id = 1L, subscribed = true).copy(hasNewEpisodes = true),
-                    podcast(id = 2L, subscribed = true).copy(hasNewEpisodes = false),
+                    podcast(id = 1L, subscribed = true).copy(
+                        subscribedDate = Instant.fromEpochSeconds(300L),
+                        newEpisodesSince = 1_000L,
+                    ),
+                    podcast(id = 2L, subscribed = true).copy(
+                        subscribedDate = Instant.fromEpochSeconds(100L),
+                        newEpisodesSince = null,
+                    ),
+                    podcast(id = 3L, subscribed = true).copy(
+                        subscribedDate = Instant.fromEpochSeconds(200L),
+                        newEpisodesSince = 2_000L,
+                    ),
+                    podcast(id = 4L, subscribed = true).copy(
+                        subscribedDate = Instant.fromEpochSeconds(50L),
+                        newEpisodesSince = null,
+                    ),
                 ),
             )
             val viewModel = createViewModel()
             val collectorJob = launch { viewModel.state.collect() }
 
-            awaitCondition { viewModel.state.value.subscribedPodcasts.size == 2 }
+            awaitCondition { viewModel.state.value.subscribedPodcasts.size == 4 }
+            assertEquals(
+                listOf(3L, 1L, 4L, 2L),
+                viewModel.state.value.subscribedPodcasts.map { it.id },
+            )
+            assertEquals(
+                listOf(true, true, false, false),
+                viewModel.state.value.subscribedPodcasts.map { it.hasNewEpisodes },
+            )
 
             assertTrue(viewModel.markPodcastHasNewSeen(1L))
             assertFalse(viewModel.markPodcastHasNewSeen(2L))
             awaitCondition {
-                viewModel.state.value.subscribedPodcasts.firstOrNull { it.id == 1L }?.hasNewEpisodes == false
+                viewModel.state.value.subscribedPodcasts.firstOrNull { it.id == 1L }?.let {
+                    it.newEpisodesSince == null && !it.hasNewEpisodes
+                } == true
             }
+            assertEquals(
+                listOf(3L, 4L, 2L, 1L),
+                viewModel.state.value.subscribedPodcasts.map { it.id },
+            )
 
             collectorJob.cancel()
         }

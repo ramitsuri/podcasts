@@ -98,15 +98,10 @@ class PodcastDetailsViewModel(
             LogHelper.v(TAG, "Podcast id is null, cannot refresh")
         } else {
             viewModelScope.launch {
+                // Clear before refreshing so newly fetched episodes aren't wiped out
+                repository.clearNewEpisodesSince(id = podcastId)
                 if (shouldRefreshPodcast) {
-                    launch {
-                        podcastsAndEpisodesRepository.refreshPodcast(podcastId)
-                    }
-                }
-
-                launch {
-                    // Remove has new episodes marker if podcast page visited
-                    repository.updateHasNewEpisodes(id = podcastId, hasNewEpisodes = false)
+                    podcastsAndEpisodesRepository.refreshPodcast(podcastId)
                 }
             }
         }

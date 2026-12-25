@@ -9,6 +9,7 @@ import com.ramitsuri.podcasts.model.ui.EpisodeDetailsViewState
 import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
 import com.ramitsuri.podcasts.repositories.PodcastsAndEpisodesRepository
+import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.utils.EpisodeController
 import com.ramitsuri.podcasts.utils.RemoteConfigHelper
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 import org.koin.test.get
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class EpisodeDetailsViewModelTest : BaseTest() {
     @Test
@@ -41,6 +43,7 @@ class EpisodeDetailsViewModelTest : BaseTest() {
                     episodeId = "e1",
                     podcastId = 1L,
                     podcastsAndEpisodesRepository = podcastsAndEpisodesRepository,
+                    podcastsRepository = get(),
                     episodeController = stubEpisodeController(),
                     playbackStateHolder = holder,
                     remoteConfigHelper = stubRemoteConfigHelper(),
@@ -82,6 +85,138 @@ class EpisodeDetailsViewModelTest : BaseTest() {
             holder.updatePlayingState(PlayingState.NOT_PLAYING)
             withTimeout(WAIT_TIMEOUT_MS) { pausedReceived.await() }
             assertEquals(PlayingState.NOT_PLAYING, viewModel.state.value.playingState)
+
+            collectorJob.cancel()
+        }
+
+    @Test
+    fun openingEpisodeAtOrAfterNewEpisodesSinceClearsIndicator() =
+        runBlocking {
+            val podcastsRepository = get<PodcastsRepository>()
+            get<PodcastsDao>().insert(
+                listOf(podcast(id = 1L, subscribed = true).copy(newEpisodesSince = 1_000L)),
+            )
+            get<EpisodesDao>().insert(
+                listOf(episode(id = "e1", podcastId = 1L).copy(datePublished = 1_000L)),
+            )
+
+            val viewModel =
+                EpisodeDetailsViewModel(
+                    episodeId = "e1",
+                    podcastId = 1L,
+                    podcastsAndEpisodesRepository = get(),
+                    podcastsRepository = podcastsRepository,
+                    episodeController = stubEpisodeController(),
+                    playbackStateHolder = get(),
+                    remoteConfigHelper = stubRemoteConfigHelper(),
+                )
+
+            val loaded = CompletableDeferred<Unit>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    viewModel.state.collect { state ->
+                        if (state.episode?.id == "e1") {
+                            loaded.complete(Unit)
+                        }
+                    }
+                }
+
+            withTimeout(WAIT_TIMEOUT_MS) { loaded.await() }
+            delay(SETTLE_DELAY_MS)
+            assertNull(podcastsRepository.get(1L)?.newEpisodesSince)
+
+            collectorJob.cancel()
+        }
+
+    @Test
+    fun openingEpisodeNewerThanNewEpisodesSinceClearsIndicatorOnceAndIgnoresPlaybackEmissions() =
+        runBlocking {
+            val podcastsRepository = get<PodcastsRepository>()
+            val holder = get<PlaybackStateHolder>()
+            val episodesRepository = get<EpisodesRepository>()
+            get<PodcastsDao>().insert(
+                listOf(podcast(id = 1L, subscribed = true).copy(newEpisodesSince = 1_000L)),
+            )
+            get<EpisodesDao>().insert(
+                listOf(episode(id = "e1", podcastId = 1L).copy(datePublished = 2_000L)),
+            )
+
+            val viewModel =
+                EpisodeDetailsViewModel(
+                    episodeId = "e1",
+                    podcastId = 1L,
+                    podcastsAndEpisodesRepository = get(),
+                    podcastsRepository = podcastsRepository,
+                    episodeController = stubEpisodeController(),
+                    playbackStateHolder = holder,
+                    remoteConfigHelper = stubRemoteConfigHelper(),
+                )
+
+            val loaded = CompletableDeferred<Unit>()
+            val playingReceived = CompletableDeferred<Unit>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    viewModel.state.collect { state ->
+                        if (state.episode?.id == "e1") {
+                            loaded.complete(Unit)
+                        }
+                        if (state.playingState == PlayingState.PLAYING) {
+                            playingReceived.complete(Unit)
+                        }
+                    }
+                }
+
+            withTimeout(WAIT_TIMEOUT_MS) { loaded.await() }
+            delay(SETTLE_DELAY_MS)
+            assertNull(podcastsRepository.get(1L)?.newEpisodesSince)
+
+            podcastsRepository.setNewEpisodesSince(id = 1L, newEpisodesSince = 1_500L)
+            episodesRepository.setCurrentlyPlayingEpisodeId("e1")
+            holder.updatePlayingState(PlayingState.PLAYING)
+            withTimeout(WAIT_TIMEOUT_MS) { playingReceived.await() }
+            holder.updatePosition(1_000L)
+            holder.updatePlayingState(PlayingState.NOT_PLAYING)
+            delay(SETTLE_DELAY_MS)
+            assertEquals(1_500L, podcastsRepository.get(1L)?.newEpisodesSince)
+
+            collectorJob.cancel()
+        }
+
+    @Test
+    fun openingEpisodeOlderThanNewEpisodesSincePreservesIndicator() =
+        runBlocking {
+            val podcastsRepository = get<PodcastsRepository>()
+            get<PodcastsDao>().insert(
+                listOf(podcast(id = 1L, subscribed = true).copy(newEpisodesSince = 1_000L)),
+            )
+            get<EpisodesDao>().insert(
+                listOf(episode(id = "e1", podcastId = 1L).copy(datePublished = 999L)),
+            )
+
+            val viewModel =
+                EpisodeDetailsViewModel(
+                    episodeId = "e1",
+                    podcastId = 1L,
+                    podcastsAndEpisodesRepository = get(),
+                    podcastsRepository = podcastsRepository,
+                    episodeController = stubEpisodeController(),
+                    playbackStateHolder = get(),
+                    remoteConfigHelper = stubRemoteConfigHelper(),
+                )
+
+            val loaded = CompletableDeferred<Unit>()
+            val collectorJob =
+                launch(Dispatchers.Unconfined) {
+                    viewModel.state.collect { state ->
+                        if (state.episode?.id == "e1") {
+                            loaded.complete(Unit)
+                        }
+                    }
+                }
+
+            withTimeout(WAIT_TIMEOUT_MS) { loaded.await() }
+            delay(SETTLE_DELAY_MS)
+            assertEquals(1_000L, podcastsRepository.get(1L)?.newEpisodesSince)
 
             collectorJob.cancel()
         }

@@ -39,7 +39,7 @@ class PodcastsAndEpisodesRepository internal constructor(
         val episodes = (result as? PodcastResult.Success)?.data ?: listOf()
         podcastsRepository.load(podcastId)
         if (episodes.isNotEmpty()) {
-            podcastsRepository.updateHasNewEpisodes(podcastId, true)
+            podcastsRepository.setNewEpisodesSince(podcastId, episodes.minOf { it.datePublished })
         }
         if (podcastAllowsAutoDownload) {
             episodes.forEach { episode ->

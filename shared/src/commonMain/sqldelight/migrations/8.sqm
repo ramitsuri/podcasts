@@ -1,0 +1,48 @@
+DROP VIEW IF EXISTS dbPodcast;
+
+CREATE TABLE PodcastAdditionalInfoEntity_new (
+    id INTEGER NOT NULL PRIMARY KEY,
+    subscribed INTEGER NOT NULL,
+    autoDownloadEpisodes INTEGER NOT NULL,
+    newEpisodeNotification INTEGER NOT NULL,
+    subscribedDate INTEGER,
+    newEpisodesSince INTEGER,
+    autoAddToQueue INTEGER NOT NULL DEFAULT 0,
+    showCompletedEpisodes INTEGER NOT NULL DEFAULT 1,
+    episodeSortOrder INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO PodcastAdditionalInfoEntity_new (
+    id,
+    subscribed,
+    autoDownloadEpisodes,
+    newEpisodeNotification,
+    subscribedDate,
+    newEpisodesSince,
+    autoAddToQueue,
+    showCompletedEpisodes,
+    episodeSortOrder
+)
+SELECT
+    id,
+    subscribed,
+    autoDownloadEpisodes,
+    newEpisodeNotification,
+    subscribedDate,
+    CASE WHEN hasNewEpisodes = 1 THEN 0 ELSE NULL END,
+    autoAddToQueue,
+    showCompletedEpisodes,
+    episodeSortOrder
+FROM PodcastAdditionalInfoEntity;
+
+DROP TABLE PodcastAdditionalInfoEntity;
+
+ALTER TABLE PodcastAdditionalInfoEntity_new RENAME TO PodcastAdditionalInfoEntity;
+
+CREATE VIEW dbPodcast AS
+SELECT
+pe.*,
+paie.subscribed, paie.autoDownloadEpisodes, paie.newEpisodeNotification, paie.subscribedDate, paie.newEpisodesSince, paie.autoAddToQueue, paie.showCompletedEpisodes, paie.episodeSortOrder
+FROM PodcastEntity AS pe
+INNER JOIN PodcastAdditionalInfoEntity AS paie
+    ON pe.id == paie.id;

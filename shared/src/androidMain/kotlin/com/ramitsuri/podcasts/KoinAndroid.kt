@@ -83,6 +83,7 @@ actual val platformModule =
                 episodeController = get<EpisodeController>(),
                 playbackStateHolder = get<PlaybackStateHolder>(),
                 podcastsAndEpisodesRepository = get<PodcastsAndEpisodesRepository>(),
+                podcastsRepository = get<PodcastsRepository>(),
                 podcastId = parameters.get(),
                 remoteConfigHelper = get<RemoteConfigHelper>(),
             )

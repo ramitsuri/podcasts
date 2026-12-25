@@ -22,11 +22,14 @@ data class Podcast(
     val autoDownloadEpisodes: Boolean,
     val newEpisodeNotifications: Boolean,
     val subscribedDate: Instant?,
-    val hasNewEpisodes: Boolean,
+    val newEpisodesSince: Long? = null,
     val autoAddToQueue: Boolean,
     val showCompletedEpisodes: Boolean,
     val episodeSortOrder: EpisodeSortOrder,
 ) {
+    val hasNewEpisodes: Boolean
+        get() = newEpisodesSince != null
+
     internal constructor(dto: PodcastDto) : this(
         id = dto.id,
         guid = dto.guid,
@@ -45,7 +48,7 @@ data class Podcast(
         autoDownloadEpisodes = false,
         newEpisodeNotifications = false,
         subscribedDate = null,
-        hasNewEpisodes = false,
+        newEpisodesSince = null,
         autoAddToQueue = false,
         showCompletedEpisodes = true,
         episodeSortOrder = EpisodeSortOrder.default,
@@ -69,7 +72,7 @@ data class Podcast(
         autoDownloadEpisodes = dbPodcast.autoDownloadEpisodes,
         newEpisodeNotifications = dbPodcast.newEpisodeNotification,
         subscribedDate = dbPodcast.subscribedDate,
-        hasNewEpisodes = dbPodcast.hasNewEpisodes,
+        newEpisodesSince = dbPodcast.newEpisodesSince,
         autoAddToQueue = dbPodcast.autoAddToQueue,
         showCompletedEpisodes = dbPodcast.showCompletedEpisodes,
         episodeSortOrder = dbPodcast.episodeSortOrder,

@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS PodcastEntity (
 CREATE VIEW dbPodcast AS
 SELECT
 pe.*,
-paie.subscribed, paie.autoDownloadEpisodes, paie.newEpisodeNotification, paie.subscribedDate, paie.hasNewEpisodes, paie.autoAddToQueue, paie.showCompletedEpisodes, paie.episodeSortOrder
+paie.subscribed, paie.autoDownloadEpisodes, paie.newEpisodeNotification, paie.subscribedDate, paie.newEpisodesSince, paie.autoAddToQueue, paie.showCompletedEpisodes, paie.episodeSortOrder
 FROM PodcastEntity AS pe
 INNER JOIN PodcastAdditionalInfoEntity AS paie
     ON pe.id == paie.id;
@@ -32,7 +32,7 @@ SELECT * FROM dbPodcast;
 getAllSubscribedPodcasts:
 SELECT * FROM dbPodcast
 WHERE subscribed = :subscribed
-ORDER BY hasNewEpisodes DESC, subscribedDate ASC;
+ORDER BY (newEpisodesSince IS NOT NULL) DESC, subscribedDate ASC;
 
 getPodcast:
 SELECT * FROM dbPodcast

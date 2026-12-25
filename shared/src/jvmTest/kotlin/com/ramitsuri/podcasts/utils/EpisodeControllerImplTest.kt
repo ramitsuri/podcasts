@@ -9,6 +9,7 @@ import com.ramitsuri.podcasts.model.ui.SleepTimer
 import com.ramitsuri.podcasts.player.PlaybackStateHolder
 import com.ramitsuri.podcasts.player.PlayerController
 import com.ramitsuri.podcasts.repositories.EpisodesRepository
+import com.ramitsuri.podcasts.repositories.PodcastsRepository
 import com.ramitsuri.podcasts.settings.Settings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -18,6 +19,7 @@ import org.koin.test.get
 import org.koin.test.mock.declare
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EpisodeControllerImplTest : BaseTest() {
@@ -67,6 +69,161 @@ class EpisodeControllerImplTest : BaseTest() {
             assertEquals(emptyList(), fakePlayer.playedEpisodeIds)
             assertEquals(1, fakePlayer.stopCalls)
         }
+
+    @Test
+    fun onEpisodePlayClickedClearsNewEpisodesSinceWhenDatePublishedIsAfter() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 150L)
+
+            get<EpisodeController>().onEpisodePlayClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayClickedClearsNewEpisodesSinceWhenDatePublishedMatches() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 100L)
+
+            get<EpisodeController>().onEpisodePlayClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayClickedKeepsNewEpisodesSinceWhenDatePublishedIsBefore() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 99L)
+
+            get<EpisodeController>().onEpisodePlayClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertEquals(100L, get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayClickedLeavesNewEpisodesSinceNullWhenAlreadyClear() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = null, episodeDatePublished = 150L)
+
+            get<EpisodeController>().onEpisodePlayClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodeAddToQueueClickedClearsNewEpisodesSinceWhenDatePublishedIsAfter() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 150L)
+
+            get<EpisodeController>().onEpisodeAddToQueueClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodeAddToQueueClickedClearsNewEpisodesSinceWhenDatePublishedMatches() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 100L)
+
+            get<EpisodeController>().onEpisodeAddToQueueClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodeAddToQueueClickedKeepsNewEpisodesSinceWhenDatePublishedIsBefore() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 99L)
+
+            get<EpisodeController>().onEpisodeAddToQueueClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertEquals(100L, get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodeAddToQueueClickedLeavesNewEpisodesSinceNullWhenAlreadyClear() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = null, episodeDatePublished = 150L)
+
+            get<EpisodeController>().onEpisodeAddToQueueClicked(ep)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayedClickedClearsNewEpisodesSinceWhenDatePublishedIsAfter() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 150L)
+
+            get<EpisodeController>().onEpisodePlayedClicked(ep.id)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayedClickedClearsNewEpisodesSinceWhenDatePublishedMatches() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 100L)
+
+            get<EpisodeController>().onEpisodePlayedClicked(ep.id)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayedClickedKeepsNewEpisodesSinceWhenDatePublishedIsBefore() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = 100L, episodeDatePublished = 99L)
+
+            get<EpisodeController>().onEpisodePlayedClicked(ep.id)
+            delay(SETTLE_DELAY_MS)
+
+            assertEquals(100L, get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    @Test
+    fun onEpisodePlayedClickedLeavesNewEpisodesSinceNullWhenAlreadyClear() =
+        runBlocking {
+            declare<PlayerController> { FakePlayerController() }
+            val ep = insertPodcastWithEpisode(newEpisodesSince = null, episodeDatePublished = 150L)
+
+            get<EpisodeController>().onEpisodePlayedClicked(ep.id)
+            delay(SETTLE_DELAY_MS)
+
+            assertNull(get<PodcastsRepository>().get(ep.podcastId)?.newEpisodesSince)
+        }
+
+    private suspend fun insertPodcastWithEpisode(
+        newEpisodesSince: Long?,
+        episodeDatePublished: Long,
+    ): Episode {
+        val podcastId = 1L
+        val ep = episode(id = "e1", podcastId = podcastId).copy(datePublished = episodeDatePublished)
+        get<PodcastsDao>().insert(listOf(podcast(id = podcastId, subscribed = true).copy(newEpisodesSince = newEpisodesSince)))
+        get<EpisodesDao>().insert(listOf(ep))
+        return ep
+    }
 
     private suspend fun insertEpisodes(vararg episodes: Episode) {
         val podcasts =

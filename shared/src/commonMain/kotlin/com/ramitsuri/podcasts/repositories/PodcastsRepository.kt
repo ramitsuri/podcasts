@@ -138,11 +138,22 @@ class PodcastsRepository internal constructor(
         podcastsDao.updateNewEpisodeNotification(id, showNewEpisodeNotification)
     }
 
-    suspend fun updateHasNewEpisodes(
+    suspend fun setNewEpisodesSince(
         id: Long,
-        hasNewEpisodes: Boolean,
+        newEpisodesSince: Long,
     ) {
-        podcastsDao.updateHasNewEpisodes(id, hasNewEpisodes)
+        podcastsDao.setNewEpisodesSince(id, newEpisodesSince)
+    }
+
+    suspend fun clearNewEpisodesSince(id: Long) {
+        podcastsDao.clearNewEpisodesSince(id)
+    }
+
+    suspend fun clearNewEpisodesSinceIfSeen(
+        id: Long,
+        episodeDatePublished: Long,
+    ) {
+        podcastsDao.clearNewEpisodesSinceIfSeen(id, episodeDatePublished)
     }
 
     suspend fun updateAutoAddToQueueEpisodes(

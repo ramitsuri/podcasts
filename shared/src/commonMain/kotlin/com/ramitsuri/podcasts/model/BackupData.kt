@@ -91,8 +91,8 @@ data class BackupData(
         val newEpisodeNotification: Boolean,
         @SerialName("subscribedDate")
         val subscribedDate: Instant?,
-        @SerialName("hasNewEpisodes")
-        val hasNewEpisodes: Boolean,
+        @SerialName("newEpisodesSince")
+        val newEpisodesSince: Long? = null,
         @SerialName("autoAddToQueue")
         val autoAddToQueue: Boolean,
         @SerialName("showCompletedEpisodes")
@@ -237,7 +237,7 @@ fun BackupData.PodcastAdditionalInfoData.toEntity() =
         autoDownloadEpisodes = this.autoDownloadEpisodes,
         newEpisodeNotification = this.newEpisodeNotification,
         subscribedDate = this.subscribedDate,
-        hasNewEpisodes = this.hasNewEpisodes,
+        newEpisodesSince = this.newEpisodesSince,
         autoAddToQueue = this.autoAddToQueue,
         showCompletedEpisodes = this.showCompletedEpisodes,
         episodeSortOrder = this.episodeSortOrder,
@@ -250,7 +250,7 @@ fun PodcastAdditionalInfoEntity.fromEntity() =
         autoDownloadEpisodes = this.autoDownloadEpisodes,
         newEpisodeNotification = this.newEpisodeNotification,
         subscribedDate = this.subscribedDate,
-        hasNewEpisodes = this.hasNewEpisodes,
+        newEpisodesSince = this.newEpisodesSince,
         autoAddToQueue = this.autoAddToQueue,
         showCompletedEpisodes = this.showCompletedEpisodes,
         episodeSortOrder = this.episodeSortOrder,

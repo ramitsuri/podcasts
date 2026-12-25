@@ -71,8 +71,8 @@ class BrowseTreeObserverTest {
     @Test
     fun `home observer suppresses progress ticks and non-structural podcast changes and notifies on episode or subscription changes`() =
         runTest {
-            val p1 = podcast(id = 1L, title = "Podcast 1", hasNewEpisodes = false)
-            val p2 = podcast(id = 2L, title = "Podcast 2", hasNewEpisodes = false)
+            val p1 = podcast(id = 1L, title = "Podcast 1", newEpisodesSince = null)
+            val p2 = podcast(id = 2L, title = "Podcast 2", newEpisodesSince = null)
             val ep1 = episode(id = "h-1", podcastId = 1L, progressInSeconds = 0)
             val ep2 = episode(id = "h-2", podcastId = 1L)
             val ep3 = episode(id = "h-3", podcastId = 2L)
@@ -89,7 +89,7 @@ class BrowseTreeObserverTest {
             // 5s progress tick and non-structural podcast flag update are ignored
             source.homeEpisodesByPodcastIds.getValue(listOf(1L)).value =
                 listOf(ep1.copy(progressInSeconds = 10, downloadProgress = 0.4))
-            source.subscribedPodcasts.value = listOf(p1.copy(hasNewEpisodes = true))
+            source.subscribedPodcasts.value = listOf(p1.copy(newEpisodesSince = 100L))
             runCurrent()
             assertTrue(notifications.isEmpty())
 
@@ -145,7 +145,7 @@ class BrowseTreeObserverTest {
             source.subscribedPodcasts.value =
                 listOf(
                     p2.copy(
-                        hasNewEpisodes = true,
+                        newEpisodesSince = 100L,
                         showCompletedEpisodes = true,
                         episodeSortOrder = EpisodeSortOrder.DATE_PUBLISHED_ASC,
                     ),
@@ -247,7 +247,7 @@ class BrowseTreeObserverTest {
             source.podcastEpisodes.getValue(
                 PodcastEpisodesKey(42L, EpisodeSortOrder.DATE_PUBLISHED_DESC, false),
             ).value = listOf(ep1.copy(progressInSeconds = 10, downloadProgress = 0.7))
-            source.podcastsById.getValue(42L).value = basePodcast.copy(hasNewEpisodes = true)
+            source.podcastsById.getValue(42L).value = basePodcast.copy(newEpisodesSince = 100L)
             runCurrent()
             assertTrue(notifications.isEmpty())
 
@@ -438,7 +438,7 @@ class BrowseTreeObserverTest {
         id: Long,
         title: String = "Podcast $id",
         subscribed: Boolean = true,
-        hasNewEpisodes: Boolean = false,
+        newEpisodesSince: Long? = null,
         autoDownloadEpisodes: Boolean = false,
         showCompletedEpisodes: Boolean = false,
         episodeSortOrder: EpisodeSortOrder = EpisodeSortOrder.DATE_PUBLISHED_DESC,
@@ -460,7 +460,7 @@ class BrowseTreeObserverTest {
         autoDownloadEpisodes = autoDownloadEpisodes,
         newEpisodeNotifications = false,
         subscribedDate = null,
-        hasNewEpisodes = hasNewEpisodes,
+        newEpisodesSince = newEpisodesSince,
         autoAddToQueue = false,
         showCompletedEpisodes = showCompletedEpisodes,
         episodeSortOrder = episodeSortOrder,

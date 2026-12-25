@@ -78,7 +78,7 @@ open class BaseTest(
         autoDownloadEpisodes = false,
         newEpisodeNotifications = false,
         subscribedDate = null,
-        hasNewEpisodes = false,
+        newEpisodesSince = null,
         autoAddToQueue = false,
         showCompletedEpisodes = false,
         episodeSortOrder = EpisodeSortOrder.DATE_PUBLISHED_DESC,

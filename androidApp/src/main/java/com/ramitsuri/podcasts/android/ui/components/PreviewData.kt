@@ -69,7 +69,7 @@ fun podcast(
     autoDownloadEpisodes = false,
     newEpisodeNotifications = false,
     subscribedDate = null,
-    hasNewEpisodes = hasNewEpisodes,
+    newEpisodesSince = if (hasNewEpisodes) 0L else null,
     autoAddToQueue = false,
     showCompletedEpisodes = true,
     episodeSortOrder = EpisodeSortOrder.default,

@@ -647,7 +647,7 @@ class MediaLibraryBrowseHandlerTest {
         autoDownloadEpisodes = false,
         newEpisodeNotifications = false,
         subscribedDate = null,
-        hasNewEpisodes = false,
+        newEpisodesSince = null,
         autoAddToQueue = false,
         showCompletedEpisodes = showCompletedEpisodes,
         episodeSortOrder = episodeSortOrder,

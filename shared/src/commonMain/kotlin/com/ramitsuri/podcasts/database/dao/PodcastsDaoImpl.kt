@@ -105,14 +105,32 @@ internal class PodcastsDaoImpl(
         }
     }
 
-    override suspend fun updateHasNewEpisodes(
+    override suspend fun setNewEpisodesSince(
         id: Long,
-        hasNewEpisodes: Boolean,
+        newEpisodesSince: Long,
     ) {
         withContext(ioDispatcher) {
-            podcastAdditionalInfoEntityQueries.updateHasNewEpisodes(
+            podcastAdditionalInfoEntityQueries.setNewEpisodesSince(
                 id = id,
-                hasNewEpisodes = hasNewEpisodes,
+                newEpisodesSince = newEpisodesSince,
+            )
+        }
+    }
+
+    override suspend fun clearNewEpisodesSince(id: Long) {
+        withContext(ioDispatcher) {
+            podcastAdditionalInfoEntityQueries.clearNewEpisodesSince(id = id)
+        }
+    }
+
+    override suspend fun clearNewEpisodesSinceIfSeen(
+        id: Long,
+        episodeDatePublished: Long,
+    ) {
+        withContext(ioDispatcher) {
+            podcastAdditionalInfoEntityQueries.clearNewEpisodesSinceIfSeen(
+                id = id,
+                episodeDatePublished = episodeDatePublished,
             )
         }
     }
@@ -185,7 +203,7 @@ internal class PodcastsDaoImpl(
                 autoDownloadEpisodes = podcast.autoDownloadEpisodes,
                 newEpisodeNotification = podcast.newEpisodeNotifications,
                 subscribedDate = podcast.subscribedDate,
-                hasNewEpisodes = podcast.hasNewEpisodes,
+                newEpisodesSince = podcast.newEpisodesSince,
                 autoAddToQueue = podcast.autoAddToQueue,
                 showCompletedEpisodes = podcast.showCompletedEpisodes,
                 episodeSortOrder = podcast.episodeSortOrder,

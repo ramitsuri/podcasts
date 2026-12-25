@@ -36,9 +36,16 @@ internal interface PodcastsDao {
         showNewEpisodeNotification: Boolean,
     )
 
-    suspend fun updateHasNewEpisodes(
+    suspend fun setNewEpisodesSince(
         id: Long,
-        hasNewEpisodes: Boolean,
+        newEpisodesSince: Long,
+    )
+
+    suspend fun clearNewEpisodesSince(id: Long)
+
+    suspend fun clearNewEpisodesSinceIfSeen(
+        id: Long,
+        episodeDatePublished: Long,
     )
 
     suspend fun updateAutoAddToQueueEpisodes(
