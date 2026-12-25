@@ -233,7 +233,7 @@ fun PlayerScreen(
         )
     val surfaceColor =
         lerp(
-            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.surfaceContainerLow,
             clampedProgress,
         )
@@ -1123,7 +1123,7 @@ private fun PlayerScreenNotExpanded(
                     text = episodeTitle,
                     maxLines = 1,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle.isNotEmpty()) {
@@ -1131,7 +1131,7 @@ private fun PlayerScreenNotExpanded(
                         text = subtitle,
                         maxLines = 1,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = MINI_PLAYER_SUBTITLE_ALPHA),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = MINI_PLAYER_SUBTITLE_ALPHA),
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1164,8 +1164,8 @@ private fun MiniPlayerPlayButton(
     val contentDescription = stringResource(id = actionState.contentDescriptionRes)
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        contentColor = MaterialTheme.colorScheme.primaryContainer,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        contentColor = MaterialTheme.colorScheme.secondaryContainer,
         modifier =
             Modifier
                 .size(40.dp)
@@ -1206,7 +1206,7 @@ private fun MiniPlayerPlayButton(
                             Modifier
                                 .size(20.dp)
                                 .semantics { this.contentDescription = contentDescription },
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                     )
                 }
             }
@@ -1217,7 +1217,7 @@ private fun MiniPlayerPlayButton(
 @Composable
 private fun PlayProgressNotExpanded(playProgress: Float) {
     val clampedProgress = clampMiniPlayerProgress(playProgress)
-    val activeColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val activeColor = MaterialTheme.colorScheme.onSecondaryContainer
     val trackColor = activeColor.copy(alpha = MINI_PLAYER_TRACK_ALPHA)
     Box(
         modifier =
