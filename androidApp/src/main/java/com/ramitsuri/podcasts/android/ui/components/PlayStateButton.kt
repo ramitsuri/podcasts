@@ -7,12 +7,15 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
@@ -32,7 +35,10 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +67,9 @@ import kotlin.time.Duration.Companion.minutes
 private const val STATE_CHANGE_DURATION_MS = 120
 private val StateChangeEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val IN_PROGRESS_FILL_ALPHA = 0.14f
+private val PlayPillCorner = 20.dp
+private val PlayActiveCorner = 12.dp
+private val PlayPressedCorner = 10.dp
 
 @Composable
 internal fun animateControlColor(
@@ -174,6 +183,8 @@ fun PlayStateButton(
     hasBeenPlayed: Boolean,
     remainingDuration: Duration?,
     progress: Float = 0f,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val pillState =
@@ -201,17 +212,31 @@ fun PlayStateButton(
 
     val containerColor = animateControlColor(targetContainerColor, label = "playPillContainerColor")
     val contentColor = animateControlColor(targetContentColor, label = "playPillContentColor")
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue =
+            when {
+                isPressed -> PlayPressedCorner
+                pillState is PlayPillState.Playing -> PlayActiveCorner
+                else -> PlayPillCorner
+            },
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "playPillCorner",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
 
     val progressFillColor = MaterialTheme.colorScheme.primary.copy(alpha = IN_PROGRESS_FILL_ALPHA)
 
     Surface(
-        shape = CircleShape,
+        shape = shape,
         color = containerColor,
         contentColor = contentColor,
         modifier =
-            Modifier
-                .clip(CircleShape)
+            modifier
+                .clip(shape)
                 .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
                     enabled = pillState !is PlayPillState.Loading,
                     role = Role.Button,
                     onClick = onClick,

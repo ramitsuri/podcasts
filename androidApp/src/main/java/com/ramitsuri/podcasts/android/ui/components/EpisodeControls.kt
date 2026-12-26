@@ -3,18 +3,23 @@
 package com.ramitsuri.podcasts.android.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Check
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +45,7 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +79,13 @@ import com.ramitsuri.podcasts.navigation.sharePodcastInfo
 private const val PROGRESS_ANIMATION_DURATION_MS = 200
 private const val PERCENT_MULTIPLIER = 100
 private const val DOWNLOAD_TRACK_ALPHA = 0.25f
+private const val EXPRESSIVE_EXPANDED_RATIO = 0.25f
 private val ActionButtonSize = 40.dp
+private val ActionGroupGap = 8.dp
+private val ActionPillCorner = 20.dp
+private val ActionPressedCorner = 10.dp
+private val ActionCompressionLimit = 8.dp
+private val PlayButtonCompressionLimit = 10.dp
 private val OverflowButtonSize = 40.dp
 
 internal sealed interface QueueButtonState {
@@ -232,51 +245,80 @@ fun EpisodeControls(
 ) {
     val view = LocalView.current
     var showMenu by remember { mutableStateOf(false) }
+    val playInteraction = remember { MutableInteractionSource() }
+    val queueInteraction = remember { MutableInteractionSource() }
+    val downloadInteraction = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayStateButton(
-            playingState = playingState,
-            hasBeenPlayed = episode.progressInSeconds > 0,
-            remainingDuration = episode.remainingDuration,
-            isCompleted = episode.isCompleted,
-            progress =
-                episodePlayProgress(
-                    durationSeconds = episode.duration,
-                    progressInSeconds = episode.progressInSeconds,
-                ),
-            onClick = {
-                when (playingState) {
-                    PlayingState.PLAYING -> {
-                        onPauseClicked()
-                        view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_OFF)
-                    }
+        ButtonGroup(
+            overflowIndicator = {},
+            expandedRatio = EXPRESSIVE_EXPANDED_RATIO,
+            horizontalArrangement = Arrangement.spacedBy(ActionGroupGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            customItem(
+                buttonGroupContent = {
+                    PlayStateButton(
+                        playingState = playingState,
+                        hasBeenPlayed = episode.progressInSeconds > 0,
+                        remainingDuration = episode.remainingDuration,
+                        isCompleted = episode.isCompleted,
+                        progress =
+                            episodePlayProgress(
+                                durationSeconds = episode.duration,
+                                progressInSeconds = episode.progressInSeconds,
+                            ),
+                        interactionSource = playInteraction,
+                        modifier = Modifier.animateWidth(playInteraction, compressionLimit = PlayButtonCompressionLimit),
+                        onClick = {
+                            when (playingState) {
+                                PlayingState.PLAYING -> {
+                                    onPauseClicked()
+                                    view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_OFF)
+                                }
 
-                    PlayingState.NOT_PLAYING -> {
-                        onPlayClicked()
-                        view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_ON)
-                    }
+                                PlayingState.NOT_PLAYING -> {
+                                    onPlayClicked()
+                                    view.performHapticFeedback(HapticFeedbackConstantsCompat.TOGGLE_ON)
+                                }
 
-                    PlayingState.LOADING -> {}
-                }
-            },
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        QueueButton(
-            queuePosition = episode.queuePosition,
-            onAddToQueueClicked = onAddToQueueClicked,
-            onRemoveFromQueueClicked = onRemoveFromQueueClicked,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        DownloadButton(
-            downloadStatus = episode.downloadStatus,
-            downloadProgress = episode.downloadProgress,
-            onDownloadClicked = onDownloadClicked,
-            onCancelDownloadClicked = onCancelDownloadClicked,
-            onRemoveDownloadClicked = onRemoveDownloadClicked,
-        )
+                                PlayingState.LOADING -> {}
+                            }
+                        },
+                    )
+                },
+                menuContent = {},
+            )
+            customItem(
+                buttonGroupContent = {
+                    QueueButton(
+                        queuePosition = episode.queuePosition,
+                        interactionSource = queueInteraction,
+                        modifier = Modifier.animateWidth(queueInteraction, compressionLimit = ActionCompressionLimit),
+                        onAddToQueueClicked = onAddToQueueClicked,
+                        onRemoveFromQueueClicked = onRemoveFromQueueClicked,
+                    )
+                },
+                menuContent = {},
+            )
+            customItem(
+                buttonGroupContent = {
+                    DownloadButton(
+                        downloadStatus = episode.downloadStatus,
+                        downloadProgress = episode.downloadProgress,
+                        interactionSource = downloadInteraction,
+                        modifier = Modifier.animateWidth(downloadInteraction, compressionLimit = ActionCompressionLimit),
+                        onDownloadClicked = onDownloadClicked,
+                        onCancelDownloadClicked = onCancelDownloadClicked,
+                        onRemoveDownloadClicked = onRemoveDownloadClicked,
+                    )
+                },
+                menuContent = {},
+            )
+        }
         Spacer(modifier = Modifier.weight(1f))
         EpisodeMenu(
             showMenu = showMenu,
@@ -296,6 +338,8 @@ fun EpisodeControls(
 @Composable
 private fun QueueButton(
     queuePosition: Int,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
     onAddToQueueClicked: () -> Unit,
     onRemoveFromQueueClicked: () -> Unit,
 ) {
@@ -318,6 +362,8 @@ private fun QueueButton(
         toolTipLabel = label,
         containerColor = containerColor,
         contentColor = contentColor,
+        interactionSource = interactionSource,
+        modifier = modifier,
         onClicked = {
             if (inQueue) {
                 onRemoveFromQueueClicked()
@@ -346,6 +392,8 @@ private fun QueueButton(
 private fun DownloadButton(
     downloadStatus: DownloadStatus,
     downloadProgress: Double,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
     onDownloadClicked: () -> Unit,
     onCancelDownloadClicked: () -> Unit,
     onRemoveDownloadClicked: () -> Unit,
@@ -405,6 +453,8 @@ private fun DownloadButton(
         toolTipLabel = toolTipLabel,
         containerColor = containerColor,
         contentColor = contentColor,
+        interactionSource = interactionSource,
+        modifier = modifier,
         onClicked = onClick,
     ) {
         DownloadButtonIcon(
@@ -472,7 +522,7 @@ private fun CircularDownloadRing(
     progress: Float? = null,
 ) {
     Box(
-        modifier = Modifier.size(ActionButtonSize),
+        modifier = Modifier.height(ActionButtonSize).defaultMinSize(minWidth = ActionButtonSize),
         contentAlignment = Alignment.Center,
     ) {
         val trackColor = contentColor.copy(alpha = DOWNLOAD_TRACK_ALPHA)
@@ -580,10 +630,19 @@ private fun CircularActionWithTooltip(
     toolTipLabel: String,
     containerColor: Color,
     contentColor: Color,
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier,
     onClicked: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val state = rememberTooltipState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed) ActionPressedCorner else ActionPillCorner,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "actionButtonCorner",
+    )
+    val shape = RoundedCornerShape(cornerRadius)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
@@ -592,16 +651,23 @@ private fun CircularActionWithTooltip(
             }
         },
         state = state,
+        modifier = modifier,
     ) {
         Surface(
-            shape = CircleShape,
+            shape = shape,
             color = containerColor,
             contentColor = contentColor,
             modifier =
                 Modifier
-                    .size(ActionButtonSize)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onClicked)
+                    .height(ActionButtonSize)
+                    .defaultMinSize(minWidth = ActionButtonSize)
+                    .clip(shape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(),
+                        role = Role.Button,
+                        onClick = onClicked,
+                    )
                     .semantics { contentDescription = toolTipLabel },
         ) {
             Box(contentAlignment = Alignment.Center) {
