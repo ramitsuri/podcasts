@@ -300,6 +300,7 @@ fun PlayerScreen(
                             start = surfaceGeometry.horizontalPadding,
                             end = surfaceGeometry.horizontalPadding,
                         )
+                        .clip(miniPlayerShape)
                         .onGloballyPositioned {
                             onNotExpandedHeightKnown(it.size.height)
                         }
